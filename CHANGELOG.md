@@ -2,6 +2,11 @@
 
 clodent was named clay up to 0.2.0.
 
+## Unreleased
+
+- `--history-file <path>` starts a new session from a messages array (alternating user and assistant text turns, ending on assistant) in a JSON file, set before the `SessionStart` hooks and `init`; a bad file exits 2 with `clodent: --history-file: <reason>`, and it cannot be combined with `--resume`.
+- A stream-json `set_messages` control request replaces the whole history while idle and replies with `message_count`; both it and `--history-file` write a `history_set` transcript record with the full messages and their sha256, and `--resume` rebuilds the history from the last one and the turns after it.
+
 ## 0.10.2 — 2026-11-23
 
 - `PostToolUse` and `PostToolUseFailure` hooks get `duration_ms`, the tool call's run time in whole milliseconds, so Clodex's Console shows a time on each Bash row.
