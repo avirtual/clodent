@@ -250,6 +250,28 @@ test('turn 2 request 2 onward pins turn 2 opening user message', () => {
   assert.equal(cachePaths(third).length, 4);
 });
 
+test('turnContext goes last in the last user message with no cache_control, and every breakpoint stays where it is without it', () => {
+  const messages = [...structuredClone(TURN_ONE), userText('two'), toolUse('t2'), toolResult('t2')];
+  const snapshot = structuredClone(messages);
+  const plain = buildRequest(base({ messages }), deps);
+  const sent = buildRequest(base({ messages, turnContext: 'ctx' }), deps);
+  assert.deepEqual(sent.body.messages.at(-1).content.at(-1), { type: 'text', text: 'ctx' });
+  assert.deepEqual(cachePaths(sent.body), cachePaths(plain.body));
+  sent.body.messages.at(-1).content.pop();
+  assert.deepEqual(sent, plain);
+  assert.deepEqual(messages, snapshot);
+  const first = buildRequest(base({ messages: [userText('one')], turnContext: 'ctx' }), deps);
+  assert.deepEqual(first.body.messages[0].content, [{ type: 'text', text: 'one', cache_control: { type: 'ephemeral' } }, { type: 'text', text: 'ctx' }]);
+  assert.equal('turnContextOmitted' in first, false);
+});
+
+test('a last message that is not user omits turnContext and sets turnContextOmitted', () => {
+  const messages = [userText('one'), answer('partial')];
+  const req = buildRequest(base({ messages, turnContext: 'ctx' }), deps);
+  assert.equal(req.turnContextOmitted, true);
+  assert.deepEqual(req.body, buildRequest(base({ messages }), deps).body);
+});
+
 test('a tool_result-only user message is never the anchor; a tool_result with a text block is a boundary', () => {
   const skipped = buildRequest(base({ messages: [...TURN_ONE.slice(0, 3), toolUse('t2'), toolResult('t2'), answer('x'), userText('two')] }), deps).body;
   assert.deepEqual(messagePaths(skipped), ['$.messages[0].content[0]', '$.messages[6].content[0]']);
