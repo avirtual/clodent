@@ -19,10 +19,11 @@ import { runRepl } from './repl/repl.js';
 import { createStreamOutput } from './stream/output.js';
 import { runStream } from './stream/run.js';
 import { loadSettings } from './settings/load.js';
+import { readHistoryFile } from './session/history-file.js';
 import { openSession } from './session/open.js';
 import { clodentHome } from './session/paths.js';
 import { gitBranch } from './session/git-branch.js';
-import { createRecorder } from './session/recorder.js';
+import { createRecorder, historySetRecord } from './session/recorder.js';
 import { toolEnv } from './tools/env.js';
 import { createClodexToolset } from './tools/clodex.js';
 import { createTools, listTools } from './tools/index.js';
@@ -179,6 +180,8 @@ async function prepare(opts, deps) {
   } catch (err) {
     return fail(err.message);
   }
+  const seed = opts.historyFile === undefined ? null : readHistoryFile(resolve(cwd, opts.historyFile), { statSync, readFileSync });
+  if (seed?.error) return fail(`--history-file: ${seed.error}`);
   let session;
   try {
     session = startSession(opts, deps);
@@ -186,6 +189,7 @@ async function prepare(opts, deps) {
     session = { ok: false, error: err.message };
   }
   if (!session.ok) return fail(session.error);
+  if (seed) session = { ...session, seed: seed.messages };
   const readCap = readTokenCap(env);
   const warnings = [...loaded.warnings, ...flagWarnings, ...session.warnings];
   if (readCap.warning) warnings.push(readCap.warning);
@@ -230,7 +234,7 @@ function createRuntime(prep, opts, deps, render) {
       { settings, env, cwd, sessionId: session.sessionId, transcriptPath: session.transcriptPath, permission: opts.permission },
       procDeps,
     );
-    return createAgent(
+    const agent = createAgent(
       {
         model: current.model,
         effort: opts.effort ?? settings.effortLevel,
@@ -267,6 +271,12 @@ function createRuntime(prep, opts, deps, render) {
         },
       },
     );
+    const setMessages = (messages, trigger) => {
+      agent.setHistory(messages);
+      session.transcript.append(historySetRecord(messages, trigger));
+    };
+    if (session.seed !== undefined) setMessages(session.seed, 'seed');
+    return { ...agent, setMessages };
   }
 
   return {

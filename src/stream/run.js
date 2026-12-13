@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { messagesError } from '../agent/messages.js';
 import { USER_DENIAL } from '../agent/loop.js';
 import { CLOSED_DENIAL } from '../repl/repl.js';
 import { parseCommand, runCommand } from '../repl/slash.js';
@@ -100,6 +101,21 @@ export async function runStream(ctx, deps) {
     output.controlResponse({ subtype: 'success', request_id: requestId });
   }
 
+  function idle() {
+    return queue.length === 0 && (running === null || (inTurn && !output.turnOpen()));
+  }
+
+  function setMessages(requestId, request) {
+    const refuse = (reason) => output.controlResponse({ subtype: 'error', request_id: requestId, error: `set_messages: ${reason}` });
+    const extra = Object.keys(request).find((key) => key !== 'subtype' && key !== 'messages');
+    if (extra !== undefined) return refuse(`unknown key ${JSON.stringify(extra)}`);
+    const error = messagesError(request.messages);
+    if (error) return refuse(error);
+    if (!idle()) return refuse('a turn or command is running');
+    agent.setMessages(request.messages, 'set_messages');
+    output.controlResponse({ subtype: 'success', request_id: requestId, response: { message_count: request.messages.length } });
+  }
+
   function onControl({ requestId, request }) {
     const subtype = request?.subtype;
     if (subtype === 'interrupt') {
@@ -109,6 +125,8 @@ export async function runStream(ctx, deps) {
       else if (queue.some((entry) => !entry.empty)) pendingInterrupt = true;
     } else if (subtype === 'set_model') {
       setModel(requestId, request.model);
+    } else if (subtype === 'set_messages') {
+      setMessages(requestId, request);
     } else {
       output.controlResponse({ subtype: 'error', request_id: requestId, error: `unsupported control request: ${subtype}` });
     }

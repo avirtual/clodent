@@ -1,4 +1,9 @@
+import { messagesSha256 } from '../agent/messages.js';
 import { INTERRUPT_TEXT } from './transcript.js';
+
+export function historySetRecord(messages, trigger) {
+  return { type: 'system', subtype: 'history_set', trigger, messages, message_count: messages.length, sha256: messagesSha256(messages) };
+}
 
 function messageRecord({ role, content, kind, meta }) {
   if (kind === 'assistant') {
