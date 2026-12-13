@@ -167,6 +167,20 @@ test('a refused line sent during a turn never joins it: it gets its result after
   assert.deepEqual(results(s).map((record) => record.result), ['done', TURN_CONTEXT_SHAPE]);
 });
 
+test('an idle interrupt in the same chunk as a refused line is not held for a later prompt', GUARD, async (t) => {
+  const { home, cwd } = await dirs(t);
+  const s = startStream([...STREAM_ARGV, '--session-id', UUID], { home, cwd, replies: [textReply('ok')] });
+  const interrupt = { type: 'control_request', request_id: 'clodex-interrupt-1', request: { subtype: 'interrupt' } };
+  s.stdin.type(`${JSON.stringify(withContext('hi', 42))}\n${JSON.stringify(interrupt)}\n`);
+  await s.until('result');
+  s.send(userLine('next'));
+  await s.until('result', 2);
+  s.close();
+  assert.equal(await s.done, 0);
+  assert.deepEqual(results(s).map((record) => [record.result, record.stop_reason]), [[TURN_CONTEXT_SHAPE, null], ['ok', 'end_turn']]);
+  assert.equal(s.fetch.calls.length, 1);
+});
+
 test('a web sub-request and the /compact summary request carry no context', GUARD, async (t) => {
   const { home, cwd } = await dirs(t);
   const use = { body: sse({ blocks: [{ type: 'tool_use', id: 'toolu_1', name: 'WebSearch', input: { query: 'node 22' } }], stopReason: 'tool_use' }) };
