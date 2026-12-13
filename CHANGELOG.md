@@ -4,8 +4,11 @@ clodent was named clay up to 0.2.0.
 
 ## Unreleased
 
+## 0.11.0 — 2026-12-13
+
 - `--history-file <path>` starts a new session from a messages array (alternating user and assistant text turns, ending on assistant) in a JSON file, set before the `SessionStart` hooks and `init`; a bad file exits 2 with `clodent: --history-file: <reason>`, and it cannot be combined with `--resume`.
 - A stream-json `set_messages` control request replaces the whole history while idle and replies with `message_count`; both it and `--history-file` write a `history_set` transcript record with the full messages and their sha256, and `--resume` rebuilds the history from the last one and the turns after it.
+- A stream-json user line may carry `turn_context` (a string or text blocks): it is sent as the last block of every request of that turn, after every cache breakpoint and with no `cache_control`, and never stored; the transcript's prompt record keeps only `turnContext: {bytes, sha256}`. A malformed one, or one on a slash command, gets an `is_error` result and sends no request.
 
 ## 0.10.2 — 2026-11-23
 

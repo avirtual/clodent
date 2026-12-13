@@ -173,6 +173,32 @@ test('set_messages during the Stop hooks after a result is accepted', GUARD, asy
   assert.deepEqual(strip(s.fetch.calls[1].body.messages), [...SENT, prompt('question 2')]);
 });
 
+test('set_messages during the Stop hooks after a result is refused while a prompt waits, and the history is unchanged', GUARD, async (t) => {
+  const { home, cwd, dir } = await dirs(t);
+  const gate = join(dir, 'gate.fifo');
+  execFileSync('mkfifo', [gate]);
+  t.after(() => {
+    try {
+      closeSync(openSync(gate, constants.O_WRONLY | constants.O_NONBLOCK));
+    } catch {}
+  });
+  const stop = await script(dir, 'stop.sh', `cat > /dev/null\nread -r _ < ${JSON.stringify(gate)}`);
+  const settings = writeSettings(dir, { hooks: { Stop: [{ matcher: '', hooks: [{ type: 'command', command: stop, timeout: 4 }] }] } });
+  const s = startStream([...STREAM_ARGV, '--session-id', UUID, '--settings', settings], { home, cwd, replies: [textReply('A1'), textReply('A2')] });
+  s.send(userLine('topic A'));
+  await s.until('result');
+  s.send(userLine('more A'));
+  s.send(setMessages('sm-1', SET));
+  assert.deepEqual(await responseTo(s, 'sm-1'), { subtype: 'error', request_id: 'sm-1', error: 'set_messages: a turn or command is running' });
+  await writeFile(gate, 'go\n');
+  await s.until('result', 2);
+  await writeFile(gate, 'go\n');
+  s.close();
+  assert.equal(await s.done, 0);
+  assert.deepEqual(strip(s.fetch.calls[1].body.messages), [prompt('topic A'), reply('A1'), prompt('more A')]);
+  assert.deepEqual(historySets(home, cwd), []);
+});
+
 test('a set_messages without an array, with a bad message or with another key is refused and the history is unchanged', GUARD, async (t) => {
   const { home, cwd } = await dirs(t);
   const s = startStream([...STREAM_ARGV, '--session-id', UUID], { home, cwd, replies: [textReply('ok')] });

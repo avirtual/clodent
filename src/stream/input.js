@@ -1,5 +1,7 @@
 const PREVIEW = 60;
 export const LINE_CAP = 64 * 1024 * 1024;
+export const TURN_CONTEXT_SHAPE = 'clodent: turn_context must be a non-empty string or text blocks';
+export const TURN_CONTEXT_ON_COMMAND = 'clodent: turn_context is not accepted on a command';
 
 function preview(raw) {
   return raw.length > PREVIEW ? `${raw.slice(0, PREVIEW)}…` : raw;
@@ -19,6 +21,19 @@ export function userText(message) {
   return { text: texts.join('\n\n'), warnings };
 }
 
+function isTextBlock(block) {
+  return block !== null && typeof block === 'object' && block.type === 'text' && typeof block.text === 'string';
+}
+
+export function turnContextOf(value) {
+  if (value === undefined) return {};
+  let text = null;
+  if (typeof value === 'string') text = value;
+  else if (Array.isArray(value) && value.length > 0 && value.every(isTextBlock)) text = value.map((block) => block.text).join('\n\n');
+  if (text === null || text.trim() === '') return { contextError: TURN_CONTEXT_SHAPE };
+  return { turnContext: text };
+}
+
 export function parseLine(raw) {
   let value;
   try {
@@ -29,7 +44,7 @@ export function parseLine(raw) {
   const type = value !== null && typeof value === 'object' ? value.type : undefined;
   if (type === 'user') {
     const { text, warnings } = userText(value.message);
-    return { kind: 'user', text, empty: text.trim() === '', warnings };
+    return { kind: 'user', text, empty: text.trim() === '', warnings, ...turnContextOf(value.turn_context) };
   }
   if (type === 'control_request') {
     if (typeof value.request_id !== 'string') return { kind: 'ignored', warning: 'stdin: ignoring a control_request without a string request_id' };

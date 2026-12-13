@@ -171,6 +171,9 @@ export function createStreamOutput(ctx, deps) {
     emptyPrompt() {
       result({ isError: true, text: EMPTY_PROMPT });
     },
+    refused(text) {
+      result({ isError: true, text });
+    },
     beginCommand() {
       command = { startedAt: now() };
     },

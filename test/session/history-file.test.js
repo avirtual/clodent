@@ -98,7 +98,13 @@ test('a missing, oversized, non-UTF-8, non-JSON or invalid history file exits 2 
   };
   const cases = [
     [at('missing.json'), (path) => `cannot read ${path}: ENOENT`],
-    [at('big.json', (path) => writeFileSync(path, '') ?? truncateSync(path, HISTORY_FILE_CAP + 1)), (path) => `${path} is over 64 MiB`],
+    [
+      at('big.json', (path) => {
+        writeFileSync(path, '');
+        truncateSync(path, HISTORY_FILE_CAP + 1);
+      }),
+      (path) => `${path} is over 64 MiB`,
+    ],
     [at('latin1.json', (path) => writeFileSync(path, Buffer.from([0x5b, 0x22, 0xe9, 0x22, 0x5d]))), (path) => `${path} is not valid UTF-8`],
     [at('object.json', (path) => writeFileSync(path, '{"messages":[]}')), () => 'messages must be an array'],
     [at('tool.json', (path) => writeFileSync(path, JSON.stringify([{ role: 'user', content: [{ type: 'tool_result', tool_use_id: 't', content: 'x' }] }, SEED[1]]))), () => 'message 0: content block 0: only text blocks are accepted, got "tool_result"'],
