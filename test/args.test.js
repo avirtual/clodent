@@ -286,8 +286,9 @@ test('givenFlags names every flag present, in table order', () => {
   assert.deepEqual(givenFlags(ok(['--read-only', '--add-dir', 'x', '-p', 'go'])), ['print', 'read-only', 'add-dir']);
   assert.deepEqual(givenFlags(ok(['--yolo'])), ['yolo']);
   assert.deepEqual(givenFlags(ok(['--system-prompt-file', 'sys.md'])), ['system-prompt-file']);
+  assert.deepEqual(givenFlags(ok(['--history-file', 'h.json'])), ['history-file']);
   assert.deepEqual(givenFlags(ok(['--dangerously-skip-permissions', '--strict-mcp-config'])), ['dangerously-skip-permissions', 'strict-mcp-config']);
-  const every = FLAGS.filter((f) => f.long !== 'read-only' && f.long !== 'system-prompt-file');
+  const every = FLAGS.filter((f) => f.long !== 'read-only' && f.long !== 'system-prompt-file' && f.long !== 'history-file');
   const argv = every.flatMap((f) => {
     if (!f.arg) return [`--${f.long}`];
     if (f.long === 'effort') return ['--effort', 'low'];
