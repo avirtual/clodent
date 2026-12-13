@@ -1,5 +1,6 @@
 import { basename } from 'node:path';
 import { appendMessage } from '../agent/history.js';
+import { historyOf, messagesError } from '../agent/messages.js';
 import { INTERRUPT_TEXT } from './transcript.js';
 
 function isInterrupt(record) {
@@ -36,6 +37,14 @@ export function loadTranscript(path, { readFileSync }) {
     lastUuid = record.uuid ?? lastUuid;
     if (record.type === 'system' && record.subtype === 'compact_boundary') {
       history.length = 0;
+      interruptedLast = false;
+      return;
+    }
+    if (record.type === 'system' && record.subtype === 'history_set') {
+      const error = messagesError(record.messages);
+      if (error) throw new Error(`${path}: line ${i + 1} has invalid history_set messages: ${error}`);
+      history.length = 0;
+      for (const message of historyOf(record.messages)) history.push(message);
       interruptedLast = false;
       return;
     }
