@@ -4,7 +4,7 @@ import { USER_DENIAL } from '../agent/loop.js';
 import { CLOSED_DENIAL } from '../repl/repl.js';
 import { parseCommand, runCommand } from '../repl/slash.js';
 import { INTERRUPTED_RESULT } from '../text.js';
-import { lineSplitter, parseLine } from './input.js';
+import { lineSplitter, parseLine, TURN_CONTEXT_ON_COMMAND } from './input.js';
 
 const SIGNALS = ['SIGINT', 'SIGTERM', 'SIGHUP'];
 
@@ -65,9 +65,12 @@ export async function runStream(ctx, deps) {
   }
 
   function drain() {
-    const texts = [];
-    while (queue.length > 0 && !queue[0].command && !queue[0].empty && queue[0].turn === turnId) texts.push(queue.shift().text);
-    return texts;
+    const folded = [];
+    while (queue.length > 0 && !queue[0].command && !queue[0].empty && !queue[0].refused && queue[0].turn === turnId) {
+      const { text, turnContext } = queue.shift();
+      folded.push({ text, turnContext });
+    }
+    return folded;
   }
 
   function onPermission(response) {
@@ -122,7 +125,7 @@ export async function runStream(ctx, deps) {
       output.controlResponse({ subtype: 'success', request_id: requestId });
       if (running?.signal.aborted && agent.killRunningHooks()) return;
       if (running && (!inTurn || output.turnOpen())) running.abort();
-      else if (queue.some((entry) => !entry.empty)) pendingInterrupt = true;
+      else if (queue.some((entry) => !entry.empty && !entry.refused)) pendingInterrupt = true;
     } else if (subtype === 'set_model') {
       setModel(requestId, request.model);
     } else if (subtype === 'set_messages') {
@@ -144,7 +147,9 @@ export async function runStream(ctx, deps) {
       warn(parsed.warning);
     } else if (parsed.kind === 'user') {
       for (const warning of parsed.warnings) warn(warning);
-      queue.push({ text: parsed.text, empty: parsed.empty, command: commandOf(parsed.text), turn: inTurn ? turnId : null });
+      const command = commandOf(parsed.text);
+      const refused = parsed.contextError ?? (command && parsed.turnContext !== undefined ? TURN_CONTEXT_ON_COMMAND : null);
+      queue.push({ text: parsed.text, empty: parsed.empty, command, refused, turnContext: parsed.turnContext, turn: inTurn ? turnId : null });
       poke();
     } else if (parsed.kind === 'control_request') {
       onControl(parsed);
@@ -245,9 +250,13 @@ export async function runStream(ctx, deps) {
     output.endCommand({ isError: failed || verdict === 'unknown', text: printed.join('\n'), requests: command.name === 'compact' ? 1 : 0, tokens: spent, ...failure });
   }
 
-  async function run({ text, empty, command }) {
+  async function run({ text, empty, command, refused, turnContext }) {
     if (empty) {
       output.emptyPrompt();
+      return;
+    }
+    if (refused) {
+      output.refused(refused);
       return;
     }
     if (command) return runSlash(command);
@@ -255,7 +264,7 @@ export async function runStream(ctx, deps) {
     turnId++;
     inTurn = true;
     try {
-      await guarded((signal) => agent.runTurn(text, { signal, stopSignal: stopHooks.signal }));
+      await guarded((signal) => agent.runTurn(text, { signal, stopSignal: stopHooks.signal, turnContext }));
     } finally {
       inTurn = false;
     }

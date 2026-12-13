@@ -13,6 +13,10 @@ function messageRecord({ role, content, kind, meta }) {
   return { type: 'user', message: { role, content } };
 }
 
+function withContext(record, meta) {
+  return meta?.turnContext ? { ...record, turnContext: meta.turnContext } : record;
+}
+
 function byToolResult(content) {
   const groups = [];
   for (const block of content) {
@@ -58,14 +62,15 @@ export function createRecorder(transcript, { now }) {
         toolInputs.set(block.id, block.input);
       }
       if (event.kind !== 'tool_results') {
-        append(messageRecord(event));
+        append(withContext(messageRecord(event), event.meta));
         return;
       }
-      for (const content of byToolResult(event.content)) {
+      const groups = byToolResult(event.content);
+      groups.forEach((content, i) => {
         const record = messageRecord({ ...event, content });
         if (content[0].type === 'tool_result') record.toolUseResult = toolUseResult(content[0]);
-        append(record);
-      }
+        append(i === groups.length - 1 ? withContext(record, event.meta) : record);
+      });
     },
     side_request({ subtype, toolUseId, model, requestId, usage, usd, durationMs }) {
       transcript.append({ type: 'system', subtype, toolUseId, model, requestId, usage, costUsd: usd, durationMs: Math.round(durationMs) });

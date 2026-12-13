@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { ApiError, apiErrorFields, isPromptTooLong, RETRYABLE_STATUSES } from '../api/errors.js';
 import { apiWire, buildRequest } from '../api/request.js';
 import { streamMessage } from '../api/stream.js';
@@ -12,6 +13,7 @@ import { ASK_DENIAL, asksInMode, decide } from './permission.js';
 
 export const INTERRUPT_MARKER = '[clodent: previous turn interrupted by the user]';
 export const USER_DENIAL = 'denied by the user';
+export const TURN_CONTEXT_OMITTED = 'turn_context: not sent on a pause_turn continuation';
 export const MID_STREAM_DELAYS_MS = Object.freeze([2000, 4000]);
 const MID_STREAM_RETRYABLE = new Set(['overloaded_error', 'api_error']);
 const ALLOWED = Object.freeze({ allow: true });
@@ -43,6 +45,11 @@ function failureFields(err) {
   const apiError = apiErrorFields(err);
   if (!apiError) return {};
   return isPromptTooLong(err) ? { apiError, contextWindowExceeded: true } : { apiError };
+}
+
+function contextDigest(parts) {
+  const text = parts.join('\n\n');
+  return { turnContext: { bytes: Buffer.byteLength(text), sha256: createHash('sha256').update(text).digest('hex') } };
 }
 
 function definition({ name, description, input_schema }) {
@@ -119,7 +126,7 @@ export function createAgent(config, deps) {
     }
   }
 
-  function addUserText(text, submitContext) {
+  function addUserText(text, submitContext, meta) {
     const blocks = [{ type: 'text', text }];
     if (interruptedBefore) blocks.push({ type: 'text', text: INTERRUPT_MARKER });
     interruptedBefore = false;
@@ -128,7 +135,7 @@ export function createAgent(config, deps) {
     if (held) blocks.push(held);
     const submitted = hookContextBlock('UserPromptSubmit', submitContext);
     if (submitted) blocks.push(submitted);
-    append('user', blocks, 'prompt');
+    append('user', blocks, 'prompt', meta);
   }
 
   async function finish(stopReason, ok, stopSignal) {
@@ -184,10 +191,15 @@ export function createAgent(config, deps) {
     }
   }
 
-  async function request(signal, partial, { messages = history, toolChoice, quiet = false } = {}) {
+  async function request(signal, partial, { messages = history, toolChoice, quiet = false, context } = {}) {
     const sentModel = model;
     for (const message of syncTools()) emit({ type: 'warning', message });
-    const req = buildRequest({ model, system, tools: definitions, messages, effort, baseUrl, toolChoice, sessionId, cacheTtl, messageCacheTtl }, { env: deps.env });
+    const turnContext = context?.parts.length > 0 ? context.parts.join('\n\n') : undefined;
+    const { turnContextOmitted, ...req } = buildRequest({ model, system, tools: definitions, messages, effort, baseUrl, toolChoice, sessionId, cacheTtl, messageCacheTtl, turnContext }, { env: deps.env });
+    if (turnContextOmitted && !context.warned) {
+      context.warned = true;
+      emit({ type: 'warning', message: TURN_CONTEXT_OMITTED });
+    }
     const stream = quiet ? () => {} : emit;
     const handlers = {
       onText: (text, index) => stream({ type: 'text_delta', text, index }),
@@ -300,7 +312,7 @@ export function createAgent(config, deps) {
     return result;
   }
 
-  async function runTools(uses, { signal, stopSignal }) {
+  async function runTools(uses, { signal, stopSignal, context }) {
     const results = [];
     const post = { PostToolUse: [], PostToolUseFailure: [] };
     for (const use of uses) {
@@ -313,8 +325,14 @@ export function createAgent(config, deps) {
       const block = hookContextBlock(event, texts);
       if (block) blocks.push(block);
     }
-    if (!signal?.aborted) for (const text of config.drain?.() ?? []) blocks.push({ type: 'text', text });
-    append('user', blocks, 'tool_results');
+    let meta;
+    for (const folded of signal?.aborted ? [] : (config.drain?.() ?? [])) {
+      blocks.push({ type: 'text', text: folded.text });
+      if (folded.turnContext === undefined) continue;
+      context.parts.push(folded.turnContext);
+      meta = contextDigest(context.parts);
+    }
+    append('user', blocks, 'tool_results', meta);
   }
 
   function notRun(uses) {
@@ -332,15 +350,16 @@ export function createAgent(config, deps) {
     interruptedBefore = true;
   }
 
-  async function runTurn(userText, { signal, stopSignal } = {}) {
+  async function runTurn(userText, { signal, stopSignal, turnContext } = {}) {
     closeDanglingUses();
     const submit = await fireHook('UserPromptSubmit', { prompt: userText }, signal);
-    addUserText(userText, submit.additionalContext);
+    const context = { parts: turnContext === undefined ? [] : [turnContext], warned: false };
+    addUserText(userText, submit.additionalContext, context.parts.length > 0 ? contextDigest(context.parts) : undefined);
     const partial = [];
     try {
       for (;;) {
         if (signal?.aborted) return interrupt(partial, stopSignal);
-        const { message, requestId, durationMs, cost } = await request(signal, partial);
+        const { message, requestId, durationMs, cost } = await request(signal, partial, { context });
         partial.length = 0;
         append('assistant', message.content, 'assistant', { message, requestId, durationMs, usd: cost.usd });
         accept();
@@ -348,7 +367,7 @@ export function createAgent(config, deps) {
         const stop = message.stop_reason;
         const uses = message.content.filter((block) => block.type === 'tool_use');
         if (stop === 'tool_use' && uses.length > 0) {
-          await runTools(uses, { signal, stopSignal });
+          await runTools(uses, { signal, stopSignal, context });
           continue;
         }
         if (uses.length > 0) append('user', notRun(uses).map(resultBlock), 'tool_results');

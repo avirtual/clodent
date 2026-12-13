@@ -95,6 +95,14 @@ function copyMessages(messages, ttl) {
   return copies;
 }
 
+function appendTurnContext(messages, text) {
+  if (text === undefined || text === null) return false;
+  const last = messages.at(-1);
+  if (last?.role !== 'user' || !Array.isArray(last.content)) return true;
+  last.content.push({ type: 'text', text });
+  return false;
+}
+
 function byName(a, b) {
   if (a.name < b.name) return -1;
   return a.name > b.name ? 1 : 0;
@@ -107,7 +115,7 @@ function copyTools(tools, ttl) {
 }
 
 export function buildRequest(
-  { model, system, tools = [], messages, effort, maxTokens = DEFAULT_MAX_TOKENS, baseUrl, toolChoice, sessionId, cacheTtl = DEFAULT_CACHE_TTL, messageCacheTtl = cacheTtl },
+  { model, system, tools = [], messages, effort, maxTokens = DEFAULT_MAX_TOKENS, baseUrl, toolChoice, sessionId, cacheTtl = DEFAULT_CACHE_TTL, messageCacheTtl = cacheTtl, turnContext },
   deps,
 ) {
   if (effort !== undefined && effort !== null && !EFFORTS.includes(effort)) {
@@ -134,9 +142,10 @@ export function buildRequest(
   if (tools.length > 0) body.tools = copyTools(tools, cacheTtl);
   if (toolChoice !== undefined && toolChoice !== null) body.tool_choice = toolChoice;
   body.messages = copyMessages(messages, messageTtl);
+  const turnContextOmitted = appendTurnContext(body.messages, turnContext);
   body.thinking = { type: 'adaptive', display: 'summarized' };
   if (effort !== undefined && effort !== null) body.output_config = { effort };
   if (sessionId !== undefined && sessionId !== null) body.metadata = { user_id: JSON.stringify({ session_id: sessionId }) };
 
-  return { ...wire, body };
+  return turnContextOmitted ? { ...wire, body, turnContextOmitted } : { ...wire, body };
 }
