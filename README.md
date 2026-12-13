@@ -699,7 +699,7 @@ Messages array: the history that `--history-file` (see [Flags](#flags)) and the 
 
 Loading a transcript:
 
-- User and assistant records that carry neither `isMeta: true` nor `isVisibleInTranscriptOnly: true` are replayed in file order into the history, consecutive records of one role joining one message, exactly as the live history merged them. Other record types and records with either flag are skipped, apart from the compact records below.
+- User and assistant records that carry neither `isMeta: true` nor `isVisibleInTranscriptOnly: true` are replayed in file order into the history, consecutive records of one role joining one message, exactly as the live history merged them. Other record types and records with either flag are skipped, apart from the `history_set` and compact records below.
 - A last line without its `\n` is a write cut short by a crash. clodent prints `clodent: <path>: ignoring a truncated last line` right after the `[clodent:session]` line; when resuming in place, it cuts the file back to its last complete line before appending.
 - Any other line that is not a JSON object, or a user or assistant record that would be replayed but has no `message.content` array, prints `clodent: <path>: line <n> is not valid JSON`, `… is not a record` or `… has no message content` and exits 2.
 - A `system` record with `subtype: "compact_boundary"` empties the history built so far, and a user record with `isCompactSummary: true` is replayed even though it is `isVisibleInTranscriptOnly`. `--resume` and `--fork-session` of a compacted session therefore start from the summary message, its reloaded file blocks included as recorded (the files are not re-read); `--fork-session` still copies every record.
