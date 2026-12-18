@@ -248,6 +248,7 @@ function createRuntime(prep, opts, deps, render) {
         toolset: createClodexToolset(env, { builtins: builtins.map((tool) => tool.name), removes: guard.removes, now: deps.now }),
         permission: opts.permission,
         history: session.history,
+        omittedThinking: session.omittedThinking,
         interrupted: session.interrupted,
         ask,
         drain,

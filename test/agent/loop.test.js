@@ -195,6 +195,24 @@ test('an unknown tool name gets an is_error result and the loop goes on', async 
   assert.deepEqual(h.of('permission'), []);
 });
 
+test('an unknown short name gets a hint only when exactly one offered tool is mcp__<server>__<name>; the hinted tool never runs', async () => {
+  const log = [];
+  const tools = ['mcp__clodex__ticket', 'mcp__clodex__dm', 'mcp__other__dm', 'mcp____cron', 'Ticket'].map((name) => fakeTool(name, 'exec', log));
+  const calls = ['ticket', 'dm', 'nope', 'cron', 'TICKET'].map((name) => ({ name, input: {} }));
+  const h = harness([toolReply(calls), textReply('ok')], { tools });
+  assert.equal((await h.agent.runTurn('go')).ok, true);
+  assert.deepEqual(strip(h.fetch.calls[1].body.messages.at(-1).content).map((block) => [block.content, block.is_error]), [
+    ['unknown tool ticket: call it as mcp__clodex__ticket', true],
+    ['unknown tool dm', true],
+    ['unknown tool nope', true],
+    ['unknown tool cron', true],
+    ['unknown tool TICKET', true],
+  ]);
+  assert.deepEqual(log, []);
+  assert.deepEqual(h.of('permission'), []);
+  assert.deepEqual(h.of('tool_result').map((e) => e.durationMs), [0, 0, 0, 0, 0]);
+});
+
 test('a tool that throws becomes an is_error result instead of a crash', async () => {
   const tool = { ...fakeTool('T', 'read', []), run: async () => { throw new Error('kaboom'); } };
   const h = harness([toolReply([{ name: 'T', input: {} }]), textReply('ok')], { tools: [tool] });

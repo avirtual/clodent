@@ -5,11 +5,15 @@ export function historySetRecord(messages, trigger) {
   return { type: 'system', subtype: 'history_set', trigger, messages, message_count: messages.length, sha256: messagesSha256(messages) };
 }
 
+function sentFlag(meta) {
+  return meta?.sentTurnContext === true ? { sentTurnContext: true } : {};
+}
+
 function messageRecord({ role, content, kind, meta }) {
   if (kind === 'assistant') {
-    return { type: 'assistant', message: meta.message, requestId: meta.requestId, costUsd: meta.usd, durationMs: Math.round(meta.durationMs) };
+    return { type: 'assistant', message: meta.message, requestId: meta.requestId, costUsd: meta.usd, durationMs: Math.round(meta.durationMs), ...sentFlag(meta) };
   }
-  if (kind === 'partial') return { type: 'assistant', message: { role, content, stop_reason: null } };
+  if (kind === 'partial') return { type: 'assistant', message: { role, content, stop_reason: null }, ...sentFlag(meta) };
   return { type: 'user', message: { role, content } };
 }
 
