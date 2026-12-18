@@ -836,7 +836,7 @@ A rule's leading part, up to its first segment with a `*`, is resolved with `rea
 
 Deny rules come first: a call a deny rule matches, other than only through an uncertain word, an uncertain path, a recursive search or the conservative reading above, is refused in every mode, `--yolo` included, whatever a `PreToolUse` hook decided apart from its own `deny`, and without an ask, so an interactive `y` never runs it. The model gets `denied by settings rule <rule as written>`, or `denied by built-in rule <rule>` for a built-in deny rule, as an error tool result, and the turn goes on. A call an ask rule matches asks in the REPL's default and `acceptEdits` modes, as a write tool does in the default mode (see [REPL](#repl)), even a read tool's call or one a hook allowed; `-p` and `--read-only` refuse it with `permission required: run clodent without -p to approve it, or pass --yolo`, and `--yolo` runs it. See [Hooks](#hooks) for the full order.
 
-A bare-name deny of a clodent tool also removes the tool from the request's `tools`, so a call of it is an unknown tool (`unknown tool <name>`, or the [Clodex tools](#clodex-tools) hint when one other offered tool is `mcp__<server>__<name>`), it is never the tool a hint names, and clodent's own system prompt does not name it.
+A bare-name deny of a clodent tool also removes the tool from the request's `tools`, so a call of it is an unknown tool (`unknown tool <name>`, or the [Clodex tools](#clodex-tools) hint when exactly one other offered tool is `mcp__<server>__<name>`), it is never the tool a hint names, and clodent's own system prompt does not name it.
 
 Limits:
 
