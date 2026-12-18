@@ -19,7 +19,7 @@ export function openSession({ sessionId, resume, forkSession, home, cwd, version
       return fail(`session ${id} already exists; use --resume`);
     }
     const { path, transcript } = fresh(id, where, deps);
-    return { ok: true, sessionId: id, transcriptPath: path, transcript, history: [], interrupted: false, warnings: [] };
+    return { ok: true, sessionId: id, transcriptPath: path, transcript, history: [], omittedThinking: [], interrupted: false, warnings: [] };
   }
   const source = findTranscript(home, cwd, resume, deps);
   if (source === null) return fail(`no session ${resume}`);
@@ -29,7 +29,7 @@ export function openSession({ sessionId, resume, forkSession, home, cwd, version
   } catch (err) {
     return fail(err.message);
   }
-  const base = { ok: true, history: loaded.history, interrupted: loaded.interruptedLast, warnings: loaded.warnings };
+  const base = { ok: true, history: loaded.history, omittedThinking: loaded.omittedThinking, interrupted: loaded.interruptedLast, warnings: loaded.warnings };
   if (forkSession) {
     const id = sessionId ?? deps.uuid();
     if (sessionId !== undefined && (id === resume || findTranscript(home, cwd, id, deps) !== null)) {

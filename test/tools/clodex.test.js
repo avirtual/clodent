@@ -417,6 +417,17 @@ test('a bare mcp__clodex__dm deny rule removes the tool from every request; a ca
   assert.deepEqual(res.seat.lines, []);
 });
 
+test('a short-name call of a Clodex tool is answered with its full name and not sent; a bare-denied tool is never suggested', GUARD, async (t) => {
+  const offered = await e2e(t, { uses: [[['dm', { to: 'lead', body: 'hi' }]]] });
+  assert.equal(offered.code, 0, offered.stderr);
+  assert.deepEqual(resultsOf(offered.calls[1]).map((block) => block.content), ['unknown tool dm: call it as mcp__clodex__dm']);
+  assert.deepEqual(offered.seat.lines, []);
+  const denied = await e2e(t, { settings: { permissions: { deny: ['mcp__clodex__dm'] } }, uses: [[['dm', { to: 'lead', body: 'hi' }]]] });
+  assert.equal(denied.code, 0, denied.stderr);
+  assert.deepEqual(resultsOf(denied.calls[1]).map((block) => block.content), ['unknown tool dm']);
+  assert.deepEqual(denied.seat.lines, []);
+});
+
 test('a rev change between requests adds and removes tools, built-ins first; a removed tool still goes to the socket', GUARD, async (t) => {
   const res = await e2e(t, {
     rows: [DM],

@@ -13,6 +13,8 @@ function blockEvents(block, index) {
     out.push(event('content_block_start', { index, content_block: { type: 'thinking', thinking: '' } }));
     out.push(event('content_block_delta', { index, delta: { type: 'thinking_delta', thinking: block.thinking } }));
     out.push(event('content_block_delta', { index, delta: { type: 'signature_delta', signature: block.signature } }));
+  } else if (block.type === 'redacted_thinking') {
+    out.push(event('content_block_start', { index, content_block: { type: 'redacted_thinking', data: block.data } }));
   } else if (block.type === 'tool_use') {
     out.push(event('content_block_start', { index, content_block: { type: 'tool_use', id: block.id, name: block.name, input: {} } }));
     out.push(event('content_block_delta', { index, delta: { type: 'input_json_delta', partial_json: JSON.stringify(block.input) } }));

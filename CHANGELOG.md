@@ -4,6 +4,11 @@ clodent was named clay up to 0.2.0.
 
 ## Unreleased
 
+## 0.11.1 — 2026-12-19
+
+- A call of an unknown short tool name `<name>` when exactly one offered tool is `mcp__<server>__<name>` gets `unknown tool <name>: call it as mcp__<server>__<name>` instead of `unknown tool <name>`; the tool is not run, and a bare-denied tool is never suggested.
+- Every request after one that carried a stream-json `turn_context` leaves out the `thinking` and `redacted_thinking` blocks of that request's response (an assistant message left empty is sent as `[clodent: thinking omitted]`), so `claude-fable-5-2` no longer fails the turn with a 400 "thinking block bound to a different conversation"; the response's assistant transcript record carries `sentTurnContext: true`, so a `--resume` leaves out the same blocks.
+
 ## 0.11.0 — 2026-12-13
 
 - `--history-file <path>` starts a new session from a messages array (alternating user and assistant text turns, ending on assistant) in a JSON file, set before the `SessionStart` hooks and `init`; a bad file exits 2 with `clodent: --history-file: <reason>`, and it cannot be combined with `--resume`.
