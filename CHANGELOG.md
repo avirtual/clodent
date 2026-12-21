@@ -4,6 +4,11 @@ clodent was named clay up to 0.2.0.
 
 ## Unreleased
 
+## 0.11.2 — 2026-12-21
+
+- The `[clodent: thinking omitted]` placeholder now belongs to the response: a `turn_context` response whose content is all thinking is sent as that one block in its place on every later request, so a paused all-thinking reply no longer loses its placeholder when the `pause_turn` continuation joins its message, which shifted the signed prefix (a 400 risk on `claude-fable-5-2`, a cache miss everywhere); `--resume` restores it the same way.
+- In the REPL, Ctrl-C no longer kills the `Stop` hook of a turn that ended on its own: during that hook Ctrl-C does nothing, and a later Ctrl-C kills a running `Stop` or post-tool hook only in a turn that was interrupted, as a stream-json `interrupt` does.
+
 ## 0.11.1 — 2026-12-19
 
 - A call of an unknown short tool name `<name>` when exactly one offered tool is `mcp__<server>__<name>` gets `unknown tool <name>: call it as mcp__<server>__<name>` instead of `unknown tool <name>`; the tool is not run, and a bare-denied tool is never suggested.

@@ -144,8 +144,14 @@ test('a malformed turn_context, or one on a command, gets an is_error result and
   assert.equal(await s.done, 0);
   const all = results(s);
   assert.deepEqual(
-    all.map((record) => [record.is_error, record.result, record.num_turns, record.stop_reason]),
-    [...shapes.map(() => [true, TURN_CONTEXT_SHAPE, 0, null]), [true, TURN_CONTEXT_ON_COMMAND, 0, null], [true, TURN_CONTEXT_ON_COMMAND, 0, null], [true, EMPTY_PROMPT, 0, null], [false, 'ok', 1, 'end_turn']],
+    all.map((record) => [record.is_error, record.result, record.num_turns, record.stop_reason, record.subtype]),
+    [
+      ...shapes.map(() => [true, TURN_CONTEXT_SHAPE, 0, null, 'error_during_execution']),
+      [true, TURN_CONTEXT_ON_COMMAND, 0, null, 'error_during_execution'],
+      [true, TURN_CONTEXT_ON_COMMAND, 0, null, 'error_during_execution'],
+      [true, EMPTY_PROMPT, 0, null, 'error_during_execution'],
+      [false, 'ok', 1, 'end_turn', 'success'],
+    ],
   );
   assert.equal(s.fetch.calls.length, 1);
 });
