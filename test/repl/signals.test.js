@@ -1,8 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { closeSync, constants, existsSync, openSync } from 'node:fs';
-import { writeFile } from 'node:fs/promises';
+import { closeSync, constants, existsSync, openSync, writeSync } from 'node:fs';
 import { join } from 'node:path';
 import { PASTE_OFF } from '../../src/repl/repl.js';
 import { hookGroup, runMain, textReply, writeSettings } from '../helpers/run-main.js';
@@ -31,15 +30,20 @@ async function gatedStop(t) {
   const dir = await useTempDir(t);
   const [up, gate] = ['up.fifo', 'gate.fifo'].map((name) => join(dir, name));
   execFileSync('mkfifo', [up, gate]);
+  const release = () => {
+    const fd = openSync(gate, constants.O_WRONLY | constants.O_NONBLOCK);
+    writeSync(fd, 'go\n');
+    closeSync(fd);
+  };
   t.after(() => {
     try {
-      closeSync(openSync(gate, constants.O_RDONLY | constants.O_NONBLOCK));
+      release();
     } catch {}
   });
   const stopRan = join(dir, 'stop-ran');
-  const stop = await script(dir, 'stop.sh', `cat > /dev/null\necho up > ${JSON.stringify(up)}\nread -r _ < ${JSON.stringify(gate)}\ntouch ${JSON.stringify(stopRan)}`);
+  const stop = await script(dir, 'stop.sh', `cat > /dev/null\nexec 3<> ${JSON.stringify(gate)}\necho up > ${JSON.stringify(up)}\nread -r _ <&3\ntouch ${JSON.stringify(stopRan)}`);
   const settings = writeSettings(dir, { hooks: { Stop: [hookGroup('', stop)] } });
-  return { home, cwd, settings, up: readFifoLine(up, t), release: () => writeFile(gate, 'go\n'), stopRan };
+  return { home, cwd, settings, up: readFifoLine(up, t), release, stopRan };
 }
 
 test('SIGTERM and SIGHUP during a REPL turn abort it and exit 143 / 129 through the exit path, restoring raw mode', GUARD, async (t) => {
@@ -166,8 +170,7 @@ test('REPL: two Ctrl-Cs during the Stop hook of a turn that ended on its own kil
   assert.equal(await up, 'up');
   repl.stdin.type('\x03');
   repl.stdin.type('\x03');
-  const first = await Promise.race([release().then(() => 'released', () => 'refused'), repl.prompts(2).then(() => 'prompt')]);
-  assert.equal(first, 'released');
+  release();
   await repl.prompts(2);
   assert.equal(existsSync(stopRan), true);
   assert.doesNotMatch(repl.out.text, /hook Stop|interrupted/);
