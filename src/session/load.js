@@ -1,5 +1,5 @@
 import { basename } from 'node:path';
-import { appendMessage, isThinking } from '../agent/history.js';
+import { appendMessage, isThinking, thinkingAnchor } from '../agent/history.js';
 import { historyOf, messagesError } from '../agent/messages.js';
 import { INTERRUPT_TEXT } from './transcript.js';
 
@@ -30,6 +30,7 @@ export function loadTranscript(path, { readFileSync }) {
   const records = [];
   const history = [];
   const omittedThinking = [];
+  const thinkingAnchors = [];
   let lastUuid = null;
   let interruptedLast = false;
   lines.forEach((line, i) => {
@@ -39,6 +40,7 @@ export function loadTranscript(path, { readFileSync }) {
     if (record.type === 'system' && record.subtype === 'compact_boundary') {
       history.length = 0;
       omittedThinking.length = 0;
+      thinkingAnchors.length = 0;
       interruptedLast = false;
       return;
     }
@@ -47,6 +49,7 @@ export function loadTranscript(path, { readFileSync }) {
       if (error) throw new Error(`${path}: line ${i + 1} has invalid history_set messages: ${error}`);
       history.length = 0;
       omittedThinking.length = 0;
+      thinkingAnchors.length = 0;
       for (const message of historyOf(record.messages)) history.push(message);
       interruptedLast = false;
       return;
@@ -59,11 +62,14 @@ export function loadTranscript(path, { readFileSync }) {
     appendMessage(history, record.type, record.message.content);
     if (record.type === 'assistant' && record.sentTurnContext === true) {
       omittedThinking.push(...record.message.content.filter(isThinking));
+      const anchor = thinkingAnchor(record.message.content);
+      if (anchor) thinkingAnchors.push(anchor);
     }
   });
   return {
     history,
     omittedThinking,
+    thinkingAnchors,
     records,
     lastUuid,
     interruptedLast,

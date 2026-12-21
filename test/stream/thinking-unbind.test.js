@@ -51,7 +51,7 @@ async function toolTurns(t, turnContext) {
 const assistants = (messages) => messages.filter((message) => message.role === 'assistant').map((message) => message.content);
 const thinkingOf = (messages) => assistants(messages).flat().filter((block) => block.type === 'thinking' || block.type === 'redacted_thinking');
 
-test('a turn that sent turn_context sends its reply without the thinking blocks on the next request; history and the stream line keep them', GUARD, async (t) => {
+test('a turn that sent turn_context sends its reply without the thinking blocks on the next request; the stream line keeps them', GUARD, async (t) => {
   const { s, calls, use } = await toolTurns(t, CTX);
   assert.equal(calls.length, 3);
   assert.deepEqual(assistants(calls[1]), [[use]]);
@@ -102,4 +102,27 @@ test('a pause_turn continuation that omitted turn_context does not flag its own 
   assert.deepEqual(assistants(calls[2]), [[part('part 1'), WRAP, part('part 2')]]);
   const flags = readJsonl(transcriptPath(home, cwd, UUID)).filter((record) => record.type === 'assistant').map((record) => record.sentTurnContext);
   assert.deepEqual(flags, [true, undefined, undefined]);
+});
+
+async function pausedThinking(t) {
+  const part = { type: 'text', text: 'part 2' };
+  const replies = [reply([PLAN], 'pause_turn'), reply([WRAP, part]), textReply('ok')];
+  return { ...(await session(t, replies, [line('go', CTX), line('again')])), part };
+}
+
+test('a flagged all-thinking pause_turn reply keeps its placeholder after the continuation merges into its message', GUARD, async (t) => {
+  const { calls, part } = await pausedThinking(t);
+  assert.equal(calls.length, 3);
+  const placeholder = { type: 'text', text: THINKING_OMITTED };
+  assert.deepEqual(assistants(calls[1]), [[placeholder]]);
+  assert.deepEqual(assistants(calls[2])[0], [placeholder, WRAP, part]);
+  assert.ok(JSON.stringify(assistants(calls[2])[0]).startsWith(JSON.stringify(assistants(calls[1])[0]).slice(0, -1)));
+});
+
+test('a resumed session sends the paused all-thinking reply with the same placeholder', GUARD, async (t) => {
+  const { calls, home, cwd } = await pausedThinking(t);
+  const resumed = await runMain(['-p', 'more', '--resume', UUID], { home, cwd, responses: [textReply('C')] });
+  assert.equal(resumed.code, 0, resumed.stderr);
+  const sent = strip(resumed.calls[0].body.messages);
+  assert.deepEqual(sent.slice(0, calls[2].length), calls[2]);
 });

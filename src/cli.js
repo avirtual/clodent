@@ -249,6 +249,7 @@ function createRuntime(prep, opts, deps, render) {
         permission: opts.permission,
         history: session.history,
         omittedThinking: session.omittedThinking,
+        thinkingAnchors: session.thinkingAnchors,
         interrupted: session.interrupted,
         ask,
         drain,
