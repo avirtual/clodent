@@ -856,3 +856,24 @@ test('each hook context cut is a warning event carrying hookContext, after the h
     { type: 'warning', message, hookContext },
   ]);
 });
+
+test('killRunningHooks is false before an interrupted turn\'s post hook fires, and true while Stop runs, aborting only Stop\'s signal', async () => {
+  const controller = new AbortController();
+  const stop = new AbortController();
+  const kills = [];
+  const signals = {};
+  const hooks = {
+    fire: async (event, extra, signal) => {
+      signals[event] = signal;
+      if (event === 'Stop') kills.push(['Stop', h.agent.killRunningHooks(), signal.aborted]);
+      return emptyOutcome();
+    },
+  };
+  const tool = { ...fakeTool('A', 'read', []), run: async () => (controller.abort(), kills.push(['run', h.agent.killRunningHooks()]), { content: 'done', isError: false }) };
+  const h = harness([toolReply([{ name: 'A', input: {} }]), textReply('never')], { tools: [tool], hooks });
+  const result = await h.agent.runTurn('go', { signal: controller.signal, stopSignal: stop.signal });
+  assert.equal(result.stopReason, 'interrupted');
+  assert.deepEqual(kills, [['run', false], ['Stop', true, true]]);
+  assert.deepEqual([signals.PostToolUse.aborted, stop.signal.aborted], [false, false]);
+  assert.equal(h.agent.killRunningHooks(), false);
+});

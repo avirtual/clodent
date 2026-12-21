@@ -1,10 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { closeSync, constants, existsSync, openSync } from 'node:fs';
+import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { PASTE_OFF } from '../../src/repl/repl.js';
-import { hookGroup, runMain, writeSettings } from '../helpers/run-main.js';
+import { hookGroup, runMain, textReply, writeSettings } from '../helpers/run-main.js';
 import { gatedPost, readFifoLine, slowPost } from '../helpers/slow-hooks.js';
 import { script } from '../hooks/scripts.js';
 import { useTempDir } from '../tools/tmp-dir.js';
@@ -22,6 +23,23 @@ async function hungStop(t) {
   const stop = await script(dir, 'stop.sh', `cat > /dev/null\necho up > ${JSON.stringify(fifo)}\nexec sleep 30`);
   const settings = writeSettings(dir, { hooks: { Stop: [hookGroup('', stop)] } });
   return { home, cwd, settings, up: readFifoLine(fifo, t) };
+}
+
+async function gatedStop(t) {
+  const home = await useTempDir(t);
+  const cwd = await useTempDir(t);
+  const dir = await useTempDir(t);
+  const [up, gate] = ['up.fifo', 'gate.fifo'].map((name) => join(dir, name));
+  execFileSync('mkfifo', [up, gate]);
+  t.after(() => {
+    try {
+      closeSync(openSync(gate, constants.O_RDONLY | constants.O_NONBLOCK));
+    } catch {}
+  });
+  const stopRan = join(dir, 'stop-ran');
+  const stop = await script(dir, 'stop.sh', `cat > /dev/null\necho up > ${JSON.stringify(up)}\nread -r _ < ${JSON.stringify(gate)}\ntouch ${JSON.stringify(stopRan)}`);
+  const settings = writeSettings(dir, { hooks: { Stop: [hookGroup('', stop)] } });
+  return { home, cwd, settings, up: readFifoLine(up, t), release: () => writeFile(gate, 'go\n'), stopRan };
 }
 
 test('SIGTERM and SIGHUP during a REPL turn abort it and exit 143 / 129 through the exit path, restoring raw mode', GUARD, async (t) => {
@@ -136,6 +154,23 @@ test('REPL: a second Ctrl-C kills a hung Stop hook of an interrupted turn, and t
   repl.stdin.type('\x03');
   await repl.prompts(2);
   assert.ok(performance.now() - sent < PROMPT_EXIT_MS, `took ${performance.now() - sent} ms`);
+  repl.stdin.type('\x04');
+  assert.equal(await repl.done, 0);
+});
+
+test('REPL: two Ctrl-Cs during the Stop hook of a turn that ended on its own kill nothing: that Stop runs to completion', GUARD, async (t) => {
+  const { home, cwd, settings, up, release, stopRan } = await gatedStop(t);
+  const repl = startRepl(['--settings', settings], { home, cwd, replies: [textReply('done')] });
+  await repl.prompts(1);
+  repl.stdin.type('go\r');
+  assert.equal(await up, 'up');
+  repl.stdin.type('\x03');
+  repl.stdin.type('\x03');
+  const first = await Promise.race([release().then(() => 'released', () => 'refused'), repl.prompts(2).then(() => 'prompt')]);
+  assert.equal(first, 'released');
+  await repl.prompts(2);
+  assert.equal(existsSync(stopRan), true);
+  assert.doesNotMatch(repl.out.text, /hook Stop|interrupted/);
   repl.stdin.type('\x04');
   assert.equal(await repl.done, 0);
 });
