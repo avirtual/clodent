@@ -7,7 +7,7 @@ import { emptyOutcome, hookContextBlock, NO_HOOKS } from '../hooks/fire.js';
 import { denialReason, OPEN_GUARD } from '../permissions/guard.js';
 import { INTERRUPTED_RESULT } from '../text.js';
 import { acceptedPart, COMPACT_TOOL_CHOICE, compactMessages, compactTokens, historyMark, NOTHING_TO_COMPACT, RELOAD_BUDGET_BYTES, reloadBlock, reloadPaths, summaryMessage, summaryOf } from './compact.js';
-import { appendMessage, isThinking } from './history.js';
+import { appendMessage, isThinking, thinkingAnchor } from './history.js';
 import { historyOf } from './messages.js';
 import { ASK_DENIAL, asksInMode, decide } from './permission.js';
 
@@ -78,9 +78,10 @@ export function createAgent(config, deps) {
   const reloadCount = byName.has('Read') ? (config.compactReloadFiles ?? 0) : 0;
   let tools = builtins;
   let definitions = tools.map(definition);
-  const restored = structuredClone({ history: config.history ?? [], omittedThinking: config.omittedThinking ?? [] });
+  const restored = structuredClone({ history: config.history ?? [], omittedThinking: config.omittedThinking ?? [], thinkingAnchors: config.thinkingAnchors ?? [] });
   const history = restored.history;
   const omitted = new WeakSet(restored.omittedThinking);
+  const anchors = new WeakSet(restored.thinkingAnchors);
   let interruptedBefore = config.interrupted ?? false;
   let heldContext = [];
   let accepted = historyMark(history);
@@ -109,13 +110,15 @@ export function createAgent(config, deps) {
 
   function omitThinking(blocks) {
     for (const block of blocks.filter(isThinking)) omitted.add(block);
+    const anchor = thinkingAnchor(blocks);
+    if (anchor) anchors.add(anchor);
   }
 
   function unbind(messages) {
     return messages.map((message) => {
       if (message.role !== 'assistant' || !message.content.some((block) => omitted.has(block))) return message;
-      const content = message.content.filter((block) => !omitted.has(block));
-      return { ...message, content: content.length > 0 ? content : [{ type: 'text', text: THINKING_OMITTED }] };
+      const content = message.content.flatMap((block) => (anchors.has(block) ? [{ type: 'text', text: THINKING_OMITTED }] : omitted.has(block) ? [] : [block]));
+      return { ...message, content };
     });
   }
 

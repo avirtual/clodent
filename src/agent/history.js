@@ -4,6 +4,10 @@ export function isThinking(block) {
   return THINKING_TYPES.has(block.type);
 }
 
+export function thinkingAnchor(blocks) {
+  return blocks.length > 0 && blocks.every(isThinking) ? blocks.at(-1) : null;
+}
+
 export function appendMessage(history, role, blocks) {
   if (blocks.length === 0) return;
   const last = history.at(-1);

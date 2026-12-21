@@ -228,7 +228,7 @@ function createRuntime(prep, opts, deps, render) {
   const statusOf = (session, usage) =>
     statusState(usage, { modelId: current.model, contextWindow: current.contextWindow, sessionId: session.sessionId, transcriptPath: session.transcriptPath }, ledger);
 
-  function open(session, { ask, drain } = {}) {
+  function open(session, { ask, drain, observe } = {}) {
     const record = createRecorder(session.transcript, { now: deps.now });
     const hooks = createHookFirer(
       { settings, env, cwd, sessionId: session.sessionId, transcriptPath: session.transcriptPath, permission: opts.permission },
@@ -249,6 +249,7 @@ function createRuntime(prep, opts, deps, render) {
         permission: opts.permission,
         history: session.history,
         omittedThinking: session.omittedThinking,
+        thinkingAnchors: session.thinkingAnchors,
         interrupted: session.interrupted,
         ask,
         drain,
@@ -267,6 +268,7 @@ function createRuntime(prep, opts, deps, render) {
         emit: (event) => {
           record(event);
           render(event);
+          observe?.(event);
           if (event.type === 'assistant_message') statusLine.update(statusOf(session, event.message.usage));
           if (event.type === 'compacted') statusLine.update({ ...statusOf(session, {}), usedTokens: event.postTokens });
         },

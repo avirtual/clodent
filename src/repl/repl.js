@@ -51,6 +51,7 @@ export async function runRepl(ctx, deps) {
   let shown = '';
   let shownColumns = DEFAULT_COLUMNS;
   let spaced = false;
+  let turnOver = false;
 
   const write = (text) => stdout.write(text);
   const columns = () => (stdout.columns > 0 ? stdout.columns : DEFAULT_COLUMNS);
@@ -249,9 +250,13 @@ export async function runRepl(ctx, deps) {
     });
   }
 
+  function observe(event) {
+    if (event.type === 'turn_end') turnOver = true;
+  }
+
   function interruptTurn() {
     if (running?.signal.aborted) agent.killRunningHooks();
-    else running?.abort();
+    else if (!turnOver) running?.abort();
   }
 
   async function guarded(step) {
@@ -280,7 +285,7 @@ export async function runRepl(ctx, deps) {
     }
     session = next;
     printSession(session.sessionId);
-    agent = runtime.open(session, { ask });
+    agent = runtime.open(session, { ask, observe });
     runtime.resetStatus(session);
     await guarded((signal) => agent.fireSessionStart('clear', { signal }));
   }
@@ -302,7 +307,11 @@ export async function runRepl(ctx, deps) {
   async function handle(submission) {
     const command = parseCommand(submission);
     if (command) return runCommand(command, commandCtx);
-    await guarded((signal) => agent.runTurn(submission.text, { signal, stopSignal: stopHooks.signal }));
+    try {
+      await guarded((signal) => agent.runTurn(submission.text, { signal, stopSignal: stopHooks.signal }));
+    } finally {
+      turnOver = false;
+    }
     spaced = true;
     return undefined;
   }
@@ -318,7 +327,7 @@ export async function runRepl(ctx, deps) {
   try {
     printSession(session.sessionId);
     for (const warning of ctx.warnings) print(`clodent: ${warning}`);
-    agent = runtime.open(session, { ask });
+    agent = runtime.open(session, { ask, observe });
     await guarded((signal) => agent.fireSessionStart(ctx.resume ? 'resume' : 'startup', { signal }));
     while (exitCode === null) {
       let submission;

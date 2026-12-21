@@ -338,3 +338,13 @@ test('an interrupted response after a prompt-too-long turn counts as accepted: t
   assert.equal((await h.agent.compact(MANUAL)).ok, true);
   assert.deepEqual(strip(h.bodies()[3].messages), [...before, { role: 'user', content: [text(COMPACT_PROMPT)] }]);
 });
+
+test('the compact summary request leaves out the thinking of a response whose request carried turn_context', async () => {
+  const thought = { type: 'thinking', thinking: 'plan', signature: 'sig-1' };
+  const h = harness([{ body: sse({ blocks: [thought, text('one')] }) }, reply('summary')]);
+  await h.agent.runTurn('first', { turnContext: 'ctx-79' });
+  assert.deepEqual(h.agent.messages()[1].content, [thought, text('one')]);
+  assert.equal((await h.agent.compact(MANUAL)).ok, true);
+  const summary = strip(h.bodies()[1].messages);
+  assert.deepEqual(summary.filter((message) => message.role === 'assistant').map((message) => message.content), [[text('one')]]);
+});
