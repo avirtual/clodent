@@ -119,6 +119,15 @@ test('an unpriced request with a budget set stops the run', () => {
   assert.equal(ledger.check().reason, 'unpriced');
 });
 
+test('a claude-opus-5-6 turn under a budget is priced and does not stop the run', () => {
+  const ledger = createLedger({ budgetUsd: 5 });
+  assert.equal(ledger.record('claude-opus-5-6', opusUsage).priced, true);
+  assert.deepEqual(ledger.check(), { ok: true });
+  const turn = ledger.endTurn();
+  assert.equal(turn.usd, 0.0646);
+  assert.deepEqual(turn.unpriced, []);
+});
+
 test('a budget that is not a finite non-negative number throws', () => {
   for (const budgetUsd of [NaN, -1, Infinity, '5']) {
     assert.throws(() => createLedger({ budgetUsd }), RangeError, String(budgetUsd));

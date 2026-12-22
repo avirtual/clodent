@@ -1,6 +1,6 @@
 # clodent
 
-clodent is a terminal coding agent for Node.js that talks to the Anthropic Messages API directly. Version 0.11.2 has an interactive REPL built to be driven through a PTY, a print mode (`clodent -p`), a stream-json mode for hosts, eight built-in tools (under Clodex, the seat's plugin tools join them; see [Clodex tools](#clodex-tools)), cost accounting, JSONL session transcripts, settings files, hooks and post-compact file reload. clodent was named clay up to 0.2.0.
+clodent is a terminal coding agent for Node.js that talks to the Anthropic Messages API directly. Version 0.11.3 has an interactive REPL built to be driven through a PTY, a print mode (`clodent -p`), a stream-json mode for hosts, eight built-in tools (under Clodex, the seat's plugin tools join them; see [Clodex tools](#clodex-tools)), cost accounting, JSONL session transcripts, settings files, hooks and post-compact file reload. clodent was named clay up to 0.2.0.
 
 Not supported: MCP servers, plugins, a skill tool, subagents, image input, Windows, telemetry. Under Clodex, a seat's plugin tools and skills still reach the model; see [Clodex tools](#clodex-tools) and [Hosting clodent](#hosting-clodent).
 
@@ -10,7 +10,7 @@ Requires Node.js 22 or later. clodent has no dependencies.
 
 ```sh
 npm i -g clodent
-clodent --version   # clodent 0.11.2
+clodent --version   # clodent 0.11.3
 ```
 
 A pinned version: `npm i -g clodent@<version>`.
@@ -81,7 +81,7 @@ One-time setup on npmjs.com: package `clodent` → Settings → Trusted Publishe
 
 ## Contract
 
-This section is the contract a host integrates against. It describes clodent 0.11.2.
+This section is the contract a host integrates against. It describes clodent 0.11.3.
 
 ### Hosting clodent
 
@@ -103,7 +103,7 @@ A summary for a host adapter; each point links to the section that pins it down.
 - statusLine: the settings `statusLine` command gets `context_window.used_tokens`, `context_window.context_window_size`, `context_window.used_percentage`, `model.id` and `cost.total_cost_usd` on stdin after each API response, after `/clear` (zero usage) and after `/compact` (`used_tokens` is the summary's size). `context_window_size` is 1,000,000 when the model came with a `[1m]` suffix, else 200,000. See [Hooks](#hooks).
 - Signals: SIGINT acts as Ctrl-C: it interrupts a turn, and two in a row at an empty prompt exit 0. SIGTERM exits 143 and SIGHUP 129, after interrupting a running turn, whose `Stop` hook still fires. Ctrl-D, `/quit` and stdin closing exit 0. See [REPL](#repl).
 - Settings guard: `permissions.deny`/`ask`/`allow` are enforced; an allow rule runs a call without the ask and never overrides a deny or ask rule, a hook's decision or `--read-only` (see [Permission rules](#permission-rules)). A `sandbox` block with `enabled: true` is never fatal: its `filesystem.denyRead`, `filesystem.denyWrite` and deny `credentials.files` entries are enforced as deny rules, its deny `credentials.envVars` are removed from the environment of the Bash tool, of Grep and Glob's git calls, and of hooks and the statusLine command, and its other keys are ignored with one warning; clodent does not sandbox Bash. A malformed sandbox shape is a startup error (exit 2). clodent also always denies Read and Edit of every settings file it loaded and Read of `/proc/*/environ`, and `ANTHROPIC_API_KEY` is never in the environment of the Bash tool, Grep and Glob's git calls, hooks or the statusLine command; the value is replaced with `[redacted]` in hook warnings and deny reasons.
-- Absent in 0.11.2: MCP and subagents, so hooks never get `agent_id`.
+- Absent in 0.11.3: MCP and subagents, so hooks never get `agent_id`.
 - Clodex tools: with `CLODEX_INTENT_SOCK` and `CLODEX_INTENT_CRED` set, the seat's `mcp-tools.json` catalog becomes native `mcp__clodex__<name>` tools that call the intent socket, with no MCP layer; see [Clodex tools](#clodex-tools).
 - Skills: clodent has no skill tool and no skill discovery. Clodex lists a seat's enabled skills in a `# Clodex skills` block inside the `--append-system-prompt-file` text (Clodex `skill-delivery.js` `deliverCatalog`), which clodent appends to the system prompt as part 4, and the model reads a skill's `SKILL.md` with `Read`; a bare-name `Read` deny removes that tool, leaving Bash or Grep's `content` mode to reach the file. See [System prompt](#system-prompt).
 
@@ -485,13 +485,15 @@ clodent prices each Messages API response from its `usage` object, against a tab
 | model | input | output | cache read | cache write 5m | cache write 1h |
 |---|---|---|---|---|---|
 | `claude-opus-5-5` | 4.00 | 20.00 | 0.20 | 5.00 | 8.00 |
+| `claude-opus-5-6` | 4.00 | 20.00 | 0.20 | 5.00 | 8.00 |
 | `claude-sonnet-5-5` | 2.00 | 10.00 | 0.10 | 2.50 | 4.00 |
+| `claude-sonnet-5-6` | 2.00 | 10.00 | 0.10 | 2.50 | 4.00 |
 | `claude-haiku-5-5` | 0.10 | 0.50 | 0.01 | 0.125 | 0.20 |
 | `claude-fable-5-1` | 10.00 | 50.00 | 0.25 | 12.50 | 20.00 |
 | `claude-fable-5-2` | 8.00 | 40.00 | 0.20 | 10.00 | 16.00 |
 | `claude-mythos-5-2` | 8.00 | 40.00 | 0.20 | 10.00 | 16.00 |
 
-Source: wirescope's table (proxy-lab `proxylab/billing.py` `PRICES` at fdaf6d2, v0.6.87), taken from platform.claude.com pricing read 2026-09/11.
+Source: wirescope's table (proxy-lab `proxylab/billing.py` `PRICES` at 9098198, v0.6.89), taken from platform.claude.com pricing read 2026-09/12.
 
 - Prompt tokens are `input_tokens + cache_read_input_tokens` plus the cache-write tokens. When a `claude-haiku-5-5` request has more than 100,000 prompt tokens, the whole request, output included, is priced at input 0.50, output 2.50, cache read 0.05, cache write 5m 0.625, cache write 1h 1.00. No other model has a long-context rate: a request with another `[1m]` model is priced at the table's rates at any prompt size.
 - `usage.cache_creation.ephemeral_1h_input_tokens` are priced at the 1h rate. Every other cache-write token is priced at the 5m rate, including all of `cache_creation_input_tokens` when the `cache_creation` breakdown is absent.

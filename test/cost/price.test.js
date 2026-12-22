@@ -13,7 +13,9 @@ const mixedTokens = { in: 1000, cacheRead: 3000, cacheWrite: 4000, out: 2000 };
 
 for (const [model, usd] of [
   ['claude-opus-5-5', 0.0646],
+  ['claude-opus-5-6', 0.0646],
   ['claude-sonnet-5-5', 0.0323],
+  ['claude-sonnet-5-6', 0.0323],
   ['claude-haiku-5-5', 0.00163],
   ['claude-fable-5-1', 0.16075],
   ['claude-fable-5-2', 0.1286],
