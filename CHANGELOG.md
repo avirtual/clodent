@@ -4,6 +4,10 @@ clodent was named clay up to 0.2.0.
 
 ## Unreleased
 
+## 0.11.3 — 2026-12-22
+
+- `claude-opus-5-6` and `claude-sonnet-5-6` are priced at the 5.5 rates, so cost lines and `--budget` work on them.
+
 ## 0.11.2 — 2026-12-21
 
 - The `[clodent: thinking omitted]` placeholder now belongs to the response: a `turn_context` response whose content is all thinking is sent as that one block in its place on every later request, so a paused all-thinking reply no longer loses its placeholder when the `pause_turn` continuation joins its message, which shifted the signed prefix (a 400 risk on `claude-fable-5-2`, a cache miss everywhere); `--resume` restores it the same way.
