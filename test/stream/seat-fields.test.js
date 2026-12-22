@@ -68,7 +68,7 @@ test('an unpriced model puts unpriced_models on every result after it is seen', 
   assert.deepEqual(command.unpriced_models, ['claude-unknown-9']);
 });
 
-test('init carries the window /model decided and the AGENTS.md files, again on each /clear', GUARD, async (t) => {
+test('init carries the model /model set, the 1000000 window and the AGENTS.md files, again on each /clear', GUARD, async (t) => {
   const { home, cwd } = await dirs(t);
   writeFileSync(join(cwd, 'AGENTS.md'), 'rules');
   const s = startStream([...STREAM_ARGV, '--session-id', UUID, '--model', 'claude-haiku-5-5[1m]'], { home, cwd });
@@ -76,7 +76,7 @@ test('init carries the window /model decided and the AGENTS.md files, again on e
   s.send(userLine('/model claude-opus-5-5'));
   s.send(userLine('/clear'));
   await s.until('system/init', 2);
-  s.send(userLine('/model claude-sonnet-5-5[1M]'));
+  s.send(userLine('/model claude-sonnet-5-6'));
   s.send(userLine('/clear'));
   await s.until('system/init', 3);
   s.close();
@@ -86,8 +86,8 @@ test('init carries the window /model decided and the AGENTS.md files, again on e
     inits(s).map((init) => [init.model, init.context_window_size, init.instruction_files]),
     [
       ['claude-haiku-5-5', 1000000, files],
-      ['claude-opus-5-5', 200000, files],
-      ['claude-sonnet-5-5', 1000000, files],
+      ['claude-opus-5-5', 1000000, files],
+      ['claude-sonnet-5-6', 1000000, files],
     ],
   );
 });

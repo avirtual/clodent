@@ -225,7 +225,7 @@ test('slash commands: /help, /cost, /model, unknown names, and slash text that i
   const out = repl.out.text;
   assert.ok(out.includes(`> /help\n${HELP.join('\n')}\n`));
   assert.match(out, /> \/cost\n\[clodent:cost\] session total \$0\.0000 \(in 0, cache-read 0, cache-write 0, out 0, requests 0\)\n/);
-  assert.ok(out.includes('> /model\nclodent: model claude-opus-5-5\n'));
+  assert.ok(out.includes('> /model\nclodent: model claude-opus-5-6\n'));
   assert.ok(out.includes('> /model claude-haiku-5-5\nclodent: model claude-haiku-5-5\n'));
   assert.ok(out.includes('> /foo\nclodent: unknown command /foo (try /help)\n'));
   assert.ok(out.includes('> /compact\nclodent: nothing to compact\n'));
@@ -236,7 +236,7 @@ test('slash commands: /help, /cost, /model, unknown names, and slash text that i
     assert.equal(call.body.model, 'claude-haiku-5-5');
     const system = call.body.system.map((block) => block.text).join('\n');
     assert.match(system, /Model: claude-haiku-5-5/);
-    assert.equal(system.includes('claude-opus-5-5'), false);
+    assert.equal(system.includes('claude-opus-5-6'), false);
   }
   assert.equal(repl.sessionIds().length, 1);
   rmSync(promptFile);
@@ -294,7 +294,7 @@ test('--cache-ttl 1h holds for every request across /compact, /model and /clear'
     assert.deepEqual(body.tools.at(-1).cache_control, { type: 'ephemeral', ttl: '1h' });
     assert.deepEqual(body.messages.at(-1).content.at(-1).cache_control, { type: 'ephemeral', ttl: '1h' });
   }
-  assert.deepEqual(calls.map(({ body }) => body.model), ['claude-opus-5-5', 'claude-opus-5-5', 'claude-opus-5-5', 'claude-haiku-5-5', 'claude-haiku-5-5']);
+  assert.deepEqual(calls.map(({ body }) => body.model), ['claude-opus-5-6', 'claude-opus-5-6', 'claude-opus-5-6', 'claude-haiku-5-5', 'claude-haiku-5-5']);
   assert.equal(repl.sessionIds().length, 2);
   assertCleanExit(repl, await exitWith(repl, '\x04'));
 });

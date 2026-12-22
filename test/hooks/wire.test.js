@@ -225,8 +225,8 @@ test('statusLine gets the request usage, window, cost and ids after each request
   const path = transcriptPath(home, cwd, res.id);
   const costs = readJsonl(path).filter((r) => r.type === 'assistant').map((r) => r.costUsd);
   for (const line of lines) {
-    assert.deepEqual([line.session_id, line.transcript_path, line.cwd, line.model.id], [res.id, path, cwd, 'claude-opus-5-5']);
-    assert.equal(line.context_window.context_window_size, 200000);
+    assert.deepEqual([line.session_id, line.transcript_path, line.cwd, line.model.id], [res.id, path, cwd, 'claude-opus-5-6']);
+    assert.equal(line.context_window.context_window_size, 1000000);
   }
   assert.deepEqual([lines[0].context_window.used_tokens, lines[0].context_window.total_input_tokens], [1250, 1230]);
   assert.deepEqual([lines[1].context_window.used_tokens, lines[1].context_window.total_input_tokens], [12, 5]);

@@ -4,6 +4,12 @@ clodent was named clay up to 0.2.0.
 
 ## Unreleased
 
+## 0.12.0 — 2026-12-22
+
+- The default model is `claude-opus-5-6` (was `claude-opus-5-5`).
+- The default model of the `WebSearch` and `WebFetch` sub-requests is `claude-sonnet-5-6` (was `claude-sonnet-5-5`).
+- Every session reports a 1,000,000-token context window, whatever the model; a `[1m]` suffix is still accepted and dropped but no longer needed, and hosts' compact nudges now fire at 1M.
+
 ## 0.11.3 — 2026-12-22
 
 - `claude-opus-5-6` and `claude-sonnet-5-6` are priced at the 5.5 rates, so cost lines and `--budget` work on them.

@@ -15,7 +15,7 @@ export function usedPercentage(usedTokens, windowSize) {
 }
 
 export function statusLineInput(state, ctx) {
-  const size = state.contextWindow ?? CONTEXT_WINDOW.default;
+  const size = state.contextWindow ?? CONTEXT_WINDOW;
   const used = state.usedTokens ?? 0;
   return {
     session_id: state.sessionId,

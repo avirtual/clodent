@@ -30,7 +30,7 @@ function assertCodecFields(got, expected, { interrupted = false } = {}) {
     const want = expected[i];
     if (record.type === 'system' && record.subtype === 'init') {
       assert.equal(record.session_id, UUID);
-      assert.equal(record.model, 'claude-opus-5-5');
+      assert.equal(record.model, 'claude-opus-5-6');
     }
     if (record.type === 'result') {
       assert.equal(typeof record.duration_ms, 'number');

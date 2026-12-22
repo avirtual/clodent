@@ -97,13 +97,13 @@ test('WebSearch sends one sub-request on the main wire: Sonnet, both server tool
   assert.deepEqual(await h.run(), { stopReason: 'end_turn', ok: true });
   assert.equal(h.calls.length, 3);
   const [main, sub] = h.calls;
-  assert.equal(DEFAULT_WEB_MODEL, 'claude-sonnet-5-5');
+  assert.equal(DEFAULT_WEB_MODEL, 'claude-sonnet-5-6');
   assert.equal(sub.url, main.url);
   assert.deepEqual(sub.headers, main.headers);
   assert.equal(Object.hasOwn(sub.headers, 'anthropic-beta'), false);
   assert.deepEqual([main.body.output_config, main.body.metadata !== undefined], [{ effort: 'high' }, true]);
   assert.deepEqual(sub.body, {
-    model: 'claude-sonnet-5-5',
+    model: 'claude-sonnet-5-6',
     max_tokens: 8192,
     system: WEB_SYSTEM,
     tools: [
