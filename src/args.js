@@ -1,7 +1,7 @@
 import { CACHE_TTLS, EFFORTS } from './api/request.js';
 import { contextWindowFor } from './hooks/context-window.js';
 
-export const DEFAULT_MODEL = 'claude-opus-5-5';
+export const DEFAULT_MODEL = 'claude-opus-5-6';
 export const PERMISSION_MODE_NAMES = Object.freeze({ default: 'ask', plan: 'read-only', acceptEdits: 'accept-edits', bypassPermissions: 'yolo' });
 
 const MODEL_SUFFIX = /^(.+)(\[[^[\]]*\])$/;
@@ -15,7 +15,7 @@ export const FLAGS = [
   { long: 'output-format', key: 'outputFormat', arg: 'format', check: checkFormat('--output-format'), help: 'with -p: text (the final answer) or stream-json (JSON lines on stdout)' },
   { long: 'verbose', key: 'verbose', value: true, help: 'accepted; no effect' },
   { long: 'permission-prompt-tool', key: 'permissionPromptTool', arg: 'name', check: checkPromptTool, help: 'stdio: ask permission over stdin and stdout (needs --input-format stream-json)' },
-  { long: 'model', key: 'model', arg: 'id', help: `model id (default ${DEFAULT_MODEL}); a trailing [suffix] is dropped, and [1m] sets the reported context window to 1000000 (else 200000)` },
+  { long: 'model', key: 'model', arg: 'id', help: `model id (default ${DEFAULT_MODEL}); a trailing [suffix] such as [1m] is dropped; the reported context window is 1000000 for every model` },
   { long: 'effort', key: 'effort', arg: 'level', check: checkEffort, help: 'reasoning effort: low, medium, high, xhigh or max' },
   { long: 'cache-ttl', key: 'cacheTtl', arg: 'ttl', check: checkCacheTtl, help: 'prompt-cache lifetime: 5m (default) or 1h' },
   { long: 'message-cache-ttl', key: 'messageCacheTtl', arg: 'ttl', check: checkMessageCacheTtl, help: 'prompt-cache lifetime for the conversation breakpoints: 5m or 1h (default: --cache-ttl)' },
@@ -52,7 +52,7 @@ const PERMISSION_FLAGS = FLAGS.filter((flag) => flag.mode !== undefined || flag.
 
 export function modelChoice(raw) {
   const match = raw.match(MODEL_SUFFIX);
-  return { id: match?.[1] ?? raw, contextWindow: contextWindowFor(match?.[2]) };
+  return { id: match?.[1] ?? raw, contextWindow: contextWindowFor() };
 }
 
 function checkPermissionMode(raw) {

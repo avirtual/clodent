@@ -199,7 +199,7 @@ test('a web sub-request and the /compact summary request carry no context', GUAR
   s.close();
   assert.equal(await s.done, 0);
   assert.equal(s.fetch.calls.length, 4);
-  assert.equal(s.fetch.calls[1].body.model, 'claude-sonnet-5-5');
+  assert.equal(s.fetch.calls[1].body.model, 'claude-sonnet-5-6');
   for (const i of [0, 2]) assert.deepEqual(s.fetch.calls[i].body.messages.at(-1).content.at(-1), { type: 'text', text: CTX });
   for (const i of [1, 3]) assert.ok(!JSON.stringify(s.fetch.calls[i].body).includes('secret-77'), `request ${i}`);
   assert.deepEqual(results(s).map((record) => record.is_error), [false, false]);

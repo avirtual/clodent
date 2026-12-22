@@ -79,15 +79,16 @@ for (const [flag, key] of REPEATABLE) {
   });
 }
 
-test('modelChoice drops one trailing [suffix] from the id and gives 1000000 only for a dropped [1m]', () => {
+test('modelChoice drops one trailing [suffix] from the id and gives 1000000 for every model', () => {
   const rows = [
     ['claude-haiku-5-5[1m]', 'claude-haiku-5-5', 1000000],
     ['claude-sonnet-5-5[1M]', 'claude-sonnet-5-5', 1000000],
-    ['claude-opus-5-5[1m][2m]', 'claude-opus-5-5[1m]', 200000],
+    ['claude-opus-5-5[1m][2m]', 'claude-opus-5-5[1m]', 1000000],
     ['claude-opus-5-5[2m][1m]', 'claude-opus-5-5[2m]', 1000000],
-    ['claude-opus-5-5[2m]', 'claude-opus-5-5', 200000],
-    ['claude-opus-5-5', 'claude-opus-5-5', 200000],
-    ['[1m]', '[1m]', 200000],
+    ['claude-opus-5-5[2m]', 'claude-opus-5-5', 1000000],
+    ['claude-opus-5-5', 'claude-opus-5-5', 1000000],
+    ['claude-opus-5-6[1m]', 'claude-opus-5-6', 1000000],
+    ['[1m]', '[1m]', 1000000],
   ];
   for (const [raw, id, contextWindow] of rows) assert.deepEqual(modelChoice(raw), { id, contextWindow }, raw);
 });

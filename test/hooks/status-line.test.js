@@ -32,11 +32,10 @@ async function statusLineIn(t, body) {
   return { dir, command, line, warnings, runs };
 }
 
-test('only a dropped [1m] suffix, in any case, gives the 1000000 window; anything else is 200000', () => {
-  assert.deepEqual(CONTEXT_WINDOW, { default: 200000, large: 1000000 });
-  assert.equal(contextWindowFor('[1m]'), 1000000);
-  assert.equal(contextWindowFor('[1M]'), 1000000);
-  for (const suffix of [undefined, null, '[2m]', '[1m ]', '[]', '1m', 'constructor']) assert.equal(contextWindowFor(suffix), 200000, String(suffix));
+test('the context window is 1000000 whatever the model suffix, and when the state names none', () => {
+  assert.equal(CONTEXT_WINDOW, 1000000);
+  assert.equal(statusLineInput(state(1), { cwd: '/w', version: '0' }).context_window.context_window_size, 1000000);
+  for (const suffix of ['[1m]', '[1M]', undefined, null, '[2m]', '[1m ]', '[]', '1m', 'constructor']) assert.equal(contextWindowFor(suffix), 1000000, String(suffix));
 });
 
 test('statusLine context_window_size and used_percentage follow the session window', () => {
@@ -67,7 +66,7 @@ test('the script receives every statusLine field on stdin', GUARD, async (t) => 
     version: '0.2.0',
     model: { id: 'claude-opus-5-5', display_name: 'claude-opus-5-5' },
     workspace: { current_dir: dir },
-    context_window: { used_tokens: 12345, total_input_tokens: 12000, context_window_size: 200000, used_percentage: 6.2 },
+    context_window: { used_tokens: 12345, total_input_tokens: 12000, context_window_size: 1000000, used_percentage: 1.2 },
     cost: { total_cost_usd: 0.0421 },
   });
   assert.deepEqual(warnings, []);

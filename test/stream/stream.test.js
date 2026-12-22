@@ -390,7 +390,7 @@ test('set_model acks and the next request uses the stripped model', GUARD, async
   assert.equal(await s.done, 0);
   const ack = parseRecords(s.out.text).find((record) => record.type === 'control_response');
   assert.deepEqual(ack.response, { subtype: 'success', request_id: 'clodex-set-model-1' });
-  assert.deepEqual(s.fetch.calls.map((call) => call.body.model), ['claude-opus-5-5', 'claude-haiku-5-5']);
+  assert.deepEqual(s.fetch.calls.map((call) => call.body.model), ['claude-opus-5-6', 'claude-haiku-5-5']);
 });
 
 test('set_model without a model, or with a failed system prompt rebuild, replies error and keeps the model', GUARD, async (t) => {
@@ -410,7 +410,7 @@ test('set_model without a model, or with a failed system prompt rebuild, replies
   assert.deepEqual(missing.response, { subtype: 'error', request_id: 'sm-1', error: 'set_model needs a model id' });
   assert.deepEqual([failed.response.subtype, failed.response.request_id], ['error', 'sm-2']);
   assert.match(failed.response.error, /base\.md/);
-  assert.deepEqual(s.fetch.calls.map((call) => call.body.model), ['claude-opus-5-5']);
+  assert.deepEqual(s.fetch.calls.map((call) => call.body.model), ['claude-opus-5-6']);
 });
 
 test('a set_model during a request prices that response at the model it was sent to', GUARD, async (t) => {
@@ -425,7 +425,7 @@ test('a set_model during a request prices that response at the model it was sent
   await s.until('result');
   s.close();
   assert.equal(await s.done, 0);
-  assert.deepEqual(s.fetch.calls.map((call) => call.body.model), ['claude-opus-5-5', 'claude-haiku-5-5']);
+  assert.deepEqual(s.fetch.calls.map((call) => call.body.model), ['claude-opus-5-6', 'claude-haiku-5-5']);
   assert.equal(results(s)[0].total_cost_usd, 0.00615);
 });
 

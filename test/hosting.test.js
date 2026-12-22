@@ -178,7 +178,7 @@ test('SessionStart carries model and a source of exactly startup, compact, clear
   assert.equal(resumed.code, 0, resumed.stderr);
   const inputs = readJsonl(log);
   assert.deepEqual(inputs.map((input) => input.source), ['startup', 'compact', 'clear', 'resume']);
-  assert.deepEqual(inputs.map((input) => input.model), ['claude-haiku-5-5', 'claude-haiku-5-5', 'claude-haiku-5-5', 'claude-opus-5-5']);
+  assert.deepEqual(inputs.map((input) => input.model), ['claude-haiku-5-5', 'claude-haiku-5-5', 'claude-haiku-5-5', 'claude-opus-5-6']);
 });
 
 test('every transcript record carries the common fields, userType external and the branch read at the start of its turn', GUARD, async (t) => {
@@ -255,15 +255,15 @@ const tooLongReply = () => ({ status: 400, headers: { 'content-type': 'applicati
 const CLAUDE_MD_LINE = 'clodent: CLAUDE.md found but not loaded; clodent reads AGENTS.md (see README System prompt)\n';
 const READ_CAP = 'CLAUDE_CODE_FILE_READ_MAX_OUTPUT_TOKENS';
 
-test('--resume takes the window from the current launch model, not the resumed one', GUARD, async (t) => {
+test('a bare --model claude-opus-5-5 reports 1000000, resumed or not, as claude-opus-5-6[1m] does with the suffix dropped', GUARD, async (t) => {
   const { home, cwd, dir } = await setup(t);
   const status = join(dir, 'status.jsonl');
   const settings = writeSettings(dir, { statusLine: { type: 'command', command: `cat >> ${JSON.stringify(status)}` } });
-  const first = await runMain(['-p', 'go', '--model', 'claude-haiku-5-5[1m]', '--settings', settings], { home, cwd, responses: [textReply('ok')] });
+  const first = await runMain(['-p', 'go', '--model', 'claude-opus-5-6[1m]', '--settings', settings], { home, cwd, responses: [textReply('ok')] });
   assert.equal(first.code, 0, first.stderr);
-  const again = await runMain(['-p', 'more', '--resume', first.id, '--model', 'claude-haiku-5-5', '--settings', settings], { home, cwd, responses: [textReply('ok')] });
+  const again = await runMain(['-p', 'more', '--resume', first.id, '--model', 'claude-opus-5-5', '--settings', settings], { home, cwd, responses: [textReply('ok')] });
   assert.equal(again.code, 0, again.stderr);
-  assert.deepEqual(readJsonl(status).map((line) => line.context_window.context_window_size), [1000000, 200000]);
+  assert.deepEqual(readJsonl(status).map((line) => [line.model.id, line.context_window.context_window_size]), [['claude-opus-5-6', 1000000], ['claude-opus-5-5', 1000000]]);
 });
 
 test('a prompt-too-long error prints the context-window line after the error line: start a new session in -p', GUARD, async (t) => {

@@ -2,7 +2,7 @@ import { appendMessage } from '../agent/history.js';
 import { INTERRUPTED_RESULT, visible } from '../text.js';
 import { fail, ok, oneLine } from './util.js';
 
-export const DEFAULT_WEB_MODEL = 'claude-sonnet-5-5';
+export const DEFAULT_WEB_MODEL = 'claude-sonnet-5-6';
 export const WEB_MAX_TOKENS = 8192;
 export const MAX_CONTINUATIONS = 5;
 export const WEB_REQUEST = 'web_request';
