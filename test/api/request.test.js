@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { buildRequest, API_URL, DEFAULT_MAX_TOKENS } from '../../src/api/request.js';
+import { buildRequest, API_URL, DEFAULT_MAX_TOKENS, prefixSha256, requestPrefix } from '../../src/api/request.js';
 
 const PACKAGE_VERSION = JSON.parse(
   readFileSync(new URL('../../package.json', import.meta.url), 'utf8'),
@@ -443,4 +443,27 @@ test('tools go out sorted by name in code-unit order with the marker on the last
     assert.deepEqual(cacheMarks(body.tools).map(([path]) => path), ['$[4]']);
     assert.deepEqual(tools.map((tool) => tool.name), order);
   }
+});
+
+test('prefixSha256 is stable for one prefix, whatever the messages, and equals the hash of the body sent', () => {
+  const hash = prefixSha256(requestPrefix(base()));
+  assert.match(hash, /^[0-9a-f]{64}$/);
+  assert.equal(prefixSha256(requestPrefix(structuredClone(base()))), hash);
+  assert.equal(prefixSha256(buildRequest(base({ messages: [{ role: 'user', content: 'other' }], effort: 'low' }), deps).body), hash);
+});
+
+test('prefixSha256 changes with the model, the system text, the cache TTL and any tool name, description or schema', () => {
+  const [read, bash] = TOOLS;
+  const variants = [
+    {},
+    { model: 'claude-haiku-5-5' },
+    { system: 'You are clodent!' },
+    { cacheTtl: '1h' },
+    { tools: [] },
+    { tools: [read] },
+    { tools: [{ ...read, name: 'Reads' }, bash] },
+    { tools: [{ ...read, description: 'Read one file.' }, bash] },
+    { tools: [{ ...read, input_schema: { type: 'object', properties: { a: { type: 'string' } } } }, bash] },
+  ];
+  assert.equal(new Set(variants.map((variant) => prefixSha256(requestPrefix(base(variant))))).size, variants.length);
 });

@@ -12,6 +12,7 @@ export const EVENT_TYPES = Object.freeze([
   'side_request',
   'turn_end',
   'budget_stop',
+  'thinking_unbound',
   'warning',
   'error',
   'interrupted',

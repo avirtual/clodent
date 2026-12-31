@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { streamMessage, backoffMs, MAX_ATTEMPTS } from '../../src/api/stream.js';
-import { ApiError, parseRetryAfter } from '../../src/api/errors.js';
+import { ApiError, isThinkingUnbound, parseRetryAfter } from '../../src/api/errors.js';
 import { buildRequest } from '../../src/api/request.js';
 import { createFakeFetch } from '../helpers/fake-fetch.js';
 
@@ -261,4 +261,14 @@ test('each pre-stream retry calls onRetry with the error and the wait, before th
   await assert.rejects(streamMessage(request, last.deps, { onRetry: (err, wait) => calls.push(wait) }));
   assert.deepEqual(calls, last.sleeps);
   assert.equal(calls.length, 3);
+});
+
+test('isThinkingUnbound matches only the 400 invalid_request_error about a thinking signature', () => {
+  const message = 'messages.1.content.0: Invalid `signature` in `thinking` block. The block is bound to a different conversation.';
+  const fields = { status: 400, type: 'invalid_request_error', message };
+  assert.equal(isThinkingUnbound(new ApiError(fields)), true);
+  for (const other of [{ status: 500 }, { status: null }, { type: 'api_error' }, { message: 'prompt is too long' }]) {
+    assert.equal(isThinkingUnbound(new ApiError({ ...fields, ...other })), false);
+  }
+  assert.equal(isThinkingUnbound(Object.assign(new Error(message), fields)), false);
 });

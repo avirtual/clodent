@@ -1,13 +1,13 @@
 import { createHash } from 'node:crypto';
-import { ApiError, apiErrorFields, isPromptTooLong, RETRYABLE_STATUSES } from '../api/errors.js';
-import { apiWire, buildRequest } from '../api/request.js';
+import { ApiError, apiErrorFields, isPromptTooLong, isThinkingUnbound, RETRYABLE_STATUSES } from '../api/errors.js';
+import { apiWire, buildRequest, prefixSha256, requestPrefix } from '../api/request.js';
 import { streamMessage } from '../api/stream.js';
 import { formatBudgetStop } from '../cost/format.js';
 import { emptyOutcome, hookContextBlock, NO_HOOKS } from '../hooks/fire.js';
 import { denialReason, OPEN_GUARD } from '../permissions/guard.js';
 import { INTERRUPTED_RESULT } from '../text.js';
 import { acceptedPart, COMPACT_TOOL_CHOICE, compactMessages, compactTokens, historyMark, NOTHING_TO_COMPACT, RELOAD_BUDGET_BYTES, reloadBlock, reloadPaths, summaryMessage, summaryOf } from './compact.js';
-import { appendMessage, isThinking, thinkingAnchor } from './history.js';
+import { appendMessage, isThinking, thinkingAnchor, thinkingIn } from './history.js';
 import { historyOf } from './messages.js';
 import { ASK_DENIAL, asksInMode, decide } from './permission.js';
 
@@ -15,6 +15,7 @@ export const INTERRUPT_MARKER = '[clodent: previous turn interrupted by the user
 export const USER_DENIAL = 'denied by the user';
 export const TURN_CONTEXT_OMITTED = 'turn_context: not sent on a pause_turn continuation';
 export const THINKING_OMITTED = '[clodent: thinking omitted]';
+export const THINKING_REJECTED = 'thinking signatures rejected; retrying without earlier thinking';
 export const MID_STREAM_DELAYS_MS = Object.freeze([2000, 4000]);
 const MID_STREAM_RETRYABLE = new Set(['overloaded_error', 'api_error']);
 const ALLOWED = Object.freeze({ allow: true });
@@ -66,6 +67,10 @@ function resultBlock({ id, content, isError }) {
   return { type: 'tool_result', tool_use_id: id, content, is_error: isError };
 }
 
+function responseMeta({ sent, prefix }) {
+  return { ...(sent ? { sentTurnContext: true } : {}), prefixSha256: prefix };
+}
+
 export function createAgent(config, deps) {
   const { effort, permission, baseUrl, sessionId, cacheTtl, messageCacheTtl } = config;
   let { model, system } = config;
@@ -78,10 +83,16 @@ export function createAgent(config, deps) {
   const reloadCount = byName.has('Read') ? (config.compactReloadFiles ?? 0) : 0;
   let tools = builtins;
   let definitions = tools.map(definition);
-  const restored = structuredClone({ history: config.history ?? [], omittedThinking: config.omittedThinking ?? [], thinkingAnchors: config.thinkingAnchors ?? [] });
+  const restored = structuredClone({
+    history: config.history ?? [],
+    omittedThinking: config.omittedThinking ?? [],
+    thinkingAnchors: config.thinkingAnchors ?? [],
+    thinkingPrefixes: config.thinkingPrefixes ?? [],
+  });
   const history = restored.history;
   const omitted = new WeakSet(restored.omittedThinking);
   const anchors = new WeakSet(restored.thinkingAnchors);
+  const prefixes = new WeakMap(restored.thinkingPrefixes);
   let interruptedBefore = config.interrupted ?? false;
   let heldContext = [];
   let accepted = historyMark(history);
@@ -108,16 +119,23 @@ export function createAgent(config, deps) {
     emit({ type: 'message_append', role, content: blocks, kind, meta });
   }
 
-  function omitThinking(blocks) {
-    for (const block of blocks.filter(isThinking)) omitted.add(block);
+  function bindThinking(blocks, { sent, prefix }) {
+    for (const block of blocks.filter(isThinking)) {
+      prefixes.set(block, prefix);
+      if (sent) omitted.add(block);
+    }
     const anchor = thinkingAnchor(blocks);
     if (anchor) anchors.add(anchor);
   }
 
-  function unbind(messages) {
+  function unbind(messages, prefix) {
+    const unbound = (block) => isThinking(block) && (omitted.has(block) || prefixes.get(block) !== prefix);
     return messages.map((message) => {
-      if (message.role !== 'assistant' || !message.content.some((block) => omitted.has(block))) return message;
-      const content = message.content.flatMap((block) => (anchors.has(block) ? [{ type: 'text', text: THINKING_OMITTED }] : omitted.has(block) ? [] : [block]));
+      if (message.role !== 'assistant' || !message.content.some(unbound)) return message;
+      const content = message.content.flatMap((block) => {
+        if (!unbound(block)) return [block];
+        return anchors.has(block) ? [{ type: 'text', text: THINKING_OMITTED }] : [];
+      });
       return { ...message, content };
     });
   }
@@ -163,9 +181,9 @@ export function createAgent(config, deps) {
     return { stopReason, ok };
   }
 
-  async function interrupt(partial, stopSignal, sentTurnContext = false) {
+  async function interrupt(partial, stopSignal, meta = {}) {
     if (partial.length > 0) {
-      append('assistant', partial.map((block) => ({ ...block })), 'partial', sentTurnContext ? { sentTurnContext } : {});
+      append('assistant', partial.map((block) => ({ ...block })), 'partial', meta);
       accept();
     }
     interruptedBefore = true;
@@ -210,12 +228,18 @@ export function createAgent(config, deps) {
     }
   }
 
-  async function request(signal, partial, { messages = unbind(history), toolChoice, quiet = false, context } = {}) {
+  async function request(signal, partial, { source = history, prepare = (messages) => messages, toolChoice, quiet = false, context } = {}) {
     const sentModel = model;
     for (const message of syncTools()) emit({ type: 'warning', message });
     const turnContext = context?.parts.length > 0 ? context.parts.join('\n\n') : undefined;
-    const { turnContextOmitted, ...req } = buildRequest({ model, system, tools: definitions, messages, effort, baseUrl, toolChoice, sessionId, cacheTtl, messageCacheTtl, turnContext }, { env: deps.env });
-    if (context) context.sent = turnContext !== undefined && !turnContextOmitted;
+    const bound = { model, system, tools: definitions, cacheTtl };
+    const prefix = prefixSha256(requestPrefix(bound));
+    const build = () => buildRequest({ ...bound, messages: prepare(unbind(source, prefix)), effort, baseUrl, toolChoice, sessionId, messageCacheTtl, turnContext }, { env: deps.env });
+    const { turnContextOmitted, ...req } = build();
+    if (context) {
+      context.sent = turnContext !== undefined && !turnContextOmitted;
+      context.prefix = prefix;
+    }
     if (turnContextOmitted && !context.warned) {
       context.warned = true;
       emit({ type: 'warning', message: TURN_CONTEXT_OMITTED });
@@ -228,7 +252,16 @@ export function createAgent(config, deps) {
         if (block.type === 'text' && block.text) partial.push(block);
       },
     };
-    return send(req, sentModel, signal, { handlers, partial });
+    try {
+      return await send(req, sentModel, signal, { handlers, partial });
+    } catch (err) {
+      if (signal?.aborted || !isThinkingUnbound(err)) throw err;
+    }
+    for (const block of thinkingIn(history)) omitted.add(block);
+    emit({ type: 'thinking_unbound' });
+    emit({ type: 'warning', message: THINKING_REJECTED });
+    const { turnContextOmitted: _same, ...retry } = build();
+    return send(retry, sentModel, signal, { handlers, partial });
   }
 
   async function sideRequest(toolUseId, { subtype, body }, signal) {
@@ -387,8 +420,8 @@ export function createAgent(config, deps) {
         if (signal?.aborted) return interrupt(partial, stopSignal);
         const { message, requestId, durationMs, cost } = await request(signal, partial, { context });
         partial.length = 0;
-        if (context.sent) omitThinking(message.content);
-        append('assistant', message.content, 'assistant', { message, requestId, durationMs, usd: cost.usd, ...(context.sent ? { sentTurnContext: true } : {}) });
+        bindThinking(message.content, context);
+        append('assistant', message.content, 'assistant', { message, requestId, durationMs, usd: cost.usd, ...responseMeta(context) });
         accept();
         emit({ type: 'assistant_message', message, requestId, durationMs, usd: cost.usd, priced: cost.priced });
         const stop = message.stop_reason;
@@ -413,7 +446,7 @@ export function createAgent(config, deps) {
         }
       }
     } catch (err) {
-      if (signal?.aborted) return interrupt(partial, stopSignal, context.sent);
+      if (signal?.aborted) return interrupt(partial, stopSignal, responseMeta(context));
       if (err instanceof BudgetStop) {
         emit({ type: 'budget_stop', result: err.result });
         return finish('budget', false, stopSignal);
@@ -441,7 +474,7 @@ export function createAgent(config, deps) {
 
   async function summarise(source, instructions, signal) {
     try {
-      const { message } = await request(signal, [], { messages: compactMessages(unbind(source), instructions, reloadCount), toolChoice: COMPACT_TOOL_CHOICE, quiet: true });
+      const { message } = await request(signal, [], { source, prepare: (messages) => compactMessages(messages, instructions, reloadCount), toolChoice: COMPACT_TOOL_CHOICE, quiet: true });
       return { message };
     } catch (err) {
       if (signal?.aborted) return { reason: 'interrupted' };

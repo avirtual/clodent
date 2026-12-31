@@ -17,6 +17,10 @@ export function isPromptTooLong(err) {
   return err instanceof ApiError && err.status === 400 && err.type === 'invalid_request_error' && String(err.message).startsWith('prompt is too long');
 }
 
+export function isThinkingUnbound(err) {
+  return err instanceof ApiError && err.status === 400 && err.type === 'invalid_request_error' && String(err.message).includes('Invalid `signature` in `thinking` block');
+}
+
 export function apiErrorFields(err) {
   if (!(err instanceof ApiError)) return null;
   return { status: err.status, type: err.type, message: err.message, request_id: err.requestId };

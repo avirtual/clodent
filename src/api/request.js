@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 
 export const API_URL = 'https://api.anthropic.com/v1/messages';
@@ -114,6 +115,15 @@ function copyTools(tools, ttl) {
   return copies;
 }
 
+export function requestPrefix({ model, system, tools = [], cacheTtl = DEFAULT_CACHE_TTL }) {
+  const prefix = { model, system: [markEphemeral({ type: 'text', text: system }, cacheTtl)] };
+  return tools.length > 0 ? { ...prefix, tools: copyTools(tools, cacheTtl) } : prefix;
+}
+
+export function prefixSha256({ model, system, tools }) {
+  return createHash('sha256').update(JSON.stringify({ model, system, tools }), 'utf8').digest('hex');
+}
+
 export function buildRequest(
   { model, system, tools = [], messages, effort, maxTokens = DEFAULT_MAX_TOKENS, baseUrl, toolChoice, sessionId, cacheTtl = DEFAULT_CACHE_TTL, messageCacheTtl = cacheTtl, turnContext },
   deps,
@@ -133,13 +143,14 @@ export function buildRequest(
   }
   const wire = apiWire(baseUrl, deps.env);
 
+  const prefix = requestPrefix({ model, system, tools, cacheTtl });
   const body = {
-    model,
+    model: prefix.model,
     max_tokens: maxTokens,
     stream: true,
-    system: [markEphemeral({ type: 'text', text: system }, cacheTtl)],
+    system: prefix.system,
   };
-  if (tools.length > 0) body.tools = copyTools(tools, cacheTtl);
+  if (prefix.tools) body.tools = prefix.tools;
   if (toolChoice !== undefined && toolChoice !== null) body.tool_choice = toolChoice;
   body.messages = copyMessages(messages, messageTtl);
   const turnContextOmitted = appendTurnContext(body.messages, turnContext);

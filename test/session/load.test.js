@@ -221,3 +221,24 @@ test('an unparseable line before the last one is an error naming its line number
   writeFileSync(path, `[1]\n`);
   assert.throws(() => loadTranscript(path, fs), { message: `${path}: line 1 is not a record` });
 });
+
+test('thinking_unbound omits every thinking block before it, and compact_boundary and history_set reset the thinking state', async (t) => {
+  const path = join(await useTempDir(t), 'u.jsonl');
+  const thought = (n) => ({ type: 'thinking', thinking: `t${n}`, signature: `s${n}` });
+  const reply = (n, extra = {}) => ({ type: 'assistant', uuid: `r${n}`, message: { role: 'assistant', content: [thought(n)] }, ...extra });
+  const unbound = { type: 'system', subtype: 'thinking_unbound', uuid: 'x' };
+  const before = [user('a', 'one'), reply(1, { prefixSha256: 'p1' }), user('b', 'two'), reply(2), unbound, user('c', 'three'), reply(3, { prefixSha256: 'p3' })];
+  const load = (records) => {
+    writeFileSync(path, records.map(line).join(''));
+    return loadTranscript(path, fs);
+  };
+  const loaded = load(before);
+  assert.deepEqual(loaded.omittedThinking, [thought(1), thought(2)]);
+  assert.deepEqual(loaded.thinkingAnchors, [thought(1), thought(2), thought(3)]);
+  assert.deepEqual(loaded.thinkingPrefixes, [[thought(1), 'p1'], [thought(3), 'p3']]);
+  assert.equal(loaded.thinkingPrefixes[1][0], loaded.history.at(-1).content[0]);
+  for (const reset of [{ type: 'system', subtype: 'compact_boundary' }, { type: 'system', subtype: 'history_set', messages: [] }]) {
+    const { omittedThinking, thinkingAnchors, thinkingPrefixes } = load([...before, reset]);
+    assert.deepEqual({ omittedThinking, thinkingAnchors, thinkingPrefixes }, { omittedThinking: [], thinkingAnchors: [], thinkingPrefixes: [] });
+  }
+});

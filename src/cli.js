@@ -250,6 +250,7 @@ function createRuntime(prep, opts, deps, render) {
         history: session.history,
         omittedThinking: session.omittedThinking,
         thinkingAnchors: session.thinkingAnchors,
+        thinkingPrefixes: session.thinkingPrefixes,
         interrupted: session.interrupted,
         ask,
         drain,

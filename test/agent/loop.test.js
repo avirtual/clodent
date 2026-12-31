@@ -82,7 +82,8 @@ test('EVENT_TYPES is a frozen list naming every event the loop emits', () => {
   assert.ok(Object.isFrozen(EVENT_TYPES));
   assert.deepEqual(EVENT_TYPES, [
     'session_start', 'request_start', 'text_delta', 'thinking_delta', 'assistant_message', 'message_append', 'tool_use',
-    'permission_request', 'permission', 'tool_result', 'side_request', 'turn_end', 'budget_stop', 'warning', 'error', 'interrupted', 'compact_start', 'compacted',
+    'permission_request', 'permission', 'tool_result', 'side_request', 'turn_end', 'budget_stop', 'thinking_unbound',
+    'warning', 'error', 'interrupted', 'compact_start', 'compacted',
     'session_end',
   ]);
 });
@@ -562,7 +563,8 @@ test('every append emits message_append with the blocks just appended, its kind 
   assert.deepEqual(appends[2].meta, {});
   const [first] = h.of('assistant_message');
   assert.deepEqual(appends[1].content, first.message.content);
-  assert.deepEqual(appends[1].meta, { message: first.message, requestId: first.requestId, durationMs: first.durationMs, usd: first.usd });
+  assert.deepEqual(appends[1].meta, { message: first.message, requestId: first.requestId, durationMs: first.durationMs, usd: first.usd, prefixSha256: appends[1].meta.prefixSha256 });
+  assert.match(appends[1].meta.prefixSha256, /^[0-9a-f]{64}$/);
   const types = h.types();
   assert.equal(types[types.indexOf('assistant_message') - 1], 'message_append');
 });
@@ -573,7 +575,8 @@ test('an interrupt emits message_append of kind partial for the kept text', asyn
   const h = harness([{ body }], { onEvent: (e) => e.type === 'text_delta' && e.index === 1 && controller.abort() });
   await h.agent.runTurn('go', { signal: controller.signal });
   const appends = h.of('message_append');
-  assert.deepEqual(appends.at(-1), { type: 'message_append', role: 'assistant', content: [{ type: 'text', text: 'Kept.' }], kind: 'partial', meta: {} });
+  assert.deepEqual(appends.at(-1), { type: 'message_append', role: 'assistant', content: [{ type: 'text', text: 'Kept.' }], kind: 'partial', meta: { prefixSha256: appends.at(-1).meta.prefixSha256 } });
+  assert.match(appends.at(-1).meta.prefixSha256, /^[0-9a-f]{64}$/);
   assert.deepEqual(h.types().slice(-3), ['message_append', 'interrupted', 'turn_end']);
 });
 
