@@ -4,6 +4,11 @@ clodent was named clay up to 0.2.0.
 
 ## Unreleased
 
+## 0.12.1 — 2026-12-31
+
+- Thinking blocks are sent only on requests with the model, system prompt and tools they were signed under, so a `--resume` after a prompt-file, `AGENTS.md`, tool or clodent change, a `/model` or a Clodex tool change no longer fails every turn with a 400 "Invalid `signature` in `thinking` block"; assistant transcript records carry the hash as `prefixSha256`, and a session recorded by 0.12.0 or earlier resumes without its old thinking.
+- When the API still rejects a thinking signature, clodent warns `thinking signatures rejected; retrying without earlier thinking`, writes a `thinking_unbound` transcript record and retries the request once without the earlier thinking.
+
 ## 0.12.0 — 2026-12-22
 
 - The default model is `claude-opus-5-6` (was `claude-opus-5-5`).

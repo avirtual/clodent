@@ -5,15 +5,18 @@ export function historySetRecord(messages, trigger) {
   return { type: 'system', subtype: 'history_set', trigger, messages, message_count: messages.length, sha256: messagesSha256(messages) };
 }
 
-function sentFlag(meta) {
-  return meta?.sentTurnContext === true ? { sentTurnContext: true } : {};
+function requestFields(meta) {
+  return {
+    ...(meta?.sentTurnContext === true ? { sentTurnContext: true } : {}),
+    ...(meta?.prefixSha256 === undefined ? {} : { prefixSha256: meta.prefixSha256 }),
+  };
 }
 
 function messageRecord({ role, content, kind, meta }) {
   if (kind === 'assistant') {
-    return { type: 'assistant', message: meta.message, requestId: meta.requestId, costUsd: meta.usd, durationMs: Math.round(meta.durationMs), ...sentFlag(meta) };
+    return { type: 'assistant', message: meta.message, requestId: meta.requestId, costUsd: meta.usd, durationMs: Math.round(meta.durationMs), ...requestFields(meta) };
   }
-  if (kind === 'partial') return { type: 'assistant', message: { role, content, stop_reason: null }, ...sentFlag(meta) };
+  if (kind === 'partial') return { type: 'assistant', message: { role, content, stop_reason: null }, ...requestFields(meta) };
   return { type: 'user', message: { role, content } };
 }
 
@@ -78,6 +81,9 @@ export function createRecorder(transcript, { now }) {
     },
     side_request({ subtype, toolUseId, model, requestId, usage, usd, durationMs }) {
       transcript.append({ type: 'system', subtype, toolUseId, model, requestId, usage, costUsd: usd, durationMs: Math.round(durationMs) });
+    },
+    thinking_unbound() {
+      transcript.append({ type: 'system', subtype: 'thinking_unbound' });
     },
     warning({ message, retry }) {
       if (retry) transcript.append({ type: 'system', subtype: 'informational', content: message, level: 'warning' });

@@ -8,6 +8,10 @@ export function thinkingAnchor(blocks) {
   return blocks.length > 0 && blocks.every(isThinking) ? blocks.at(-1) : null;
 }
 
+export function thinkingIn(history) {
+  return history.flatMap((message) => message.content.filter(isThinking));
+}
+
 export function appendMessage(history, role, blocks) {
   if (blocks.length === 0) return;
   const last = history.at(-1);

@@ -1,5 +1,5 @@
 import { basename } from 'node:path';
-import { appendMessage, isThinking, thinkingAnchor } from '../agent/history.js';
+import { appendMessage, isThinking, thinkingAnchor, thinkingIn } from '../agent/history.js';
 import { historyOf, messagesError } from '../agent/messages.js';
 import { INTERRUPT_TEXT } from './transcript.js';
 
@@ -31,6 +31,7 @@ export function loadTranscript(path, { readFileSync }) {
   const history = [];
   const omittedThinking = [];
   const thinkingAnchors = [];
+  const thinkingPrefixes = [];
   let lastUuid = null;
   let interruptedLast = false;
   lines.forEach((line, i) => {
@@ -41,6 +42,7 @@ export function loadTranscript(path, { readFileSync }) {
       history.length = 0;
       omittedThinking.length = 0;
       thinkingAnchors.length = 0;
+      thinkingPrefixes.length = 0;
       interruptedLast = false;
       return;
     }
@@ -50,8 +52,13 @@ export function loadTranscript(path, { readFileSync }) {
       history.length = 0;
       omittedThinking.length = 0;
       thinkingAnchors.length = 0;
+      thinkingPrefixes.length = 0;
       for (const message of historyOf(record.messages)) history.push(message);
       interruptedLast = false;
+      return;
+    }
+    if (record.type === 'system' && record.subtype === 'thinking_unbound') {
+      omittedThinking.push(...thinkingIn(history));
       return;
     }
     if (record.type !== 'user' && record.type !== 'assistant') return;
@@ -60,8 +67,10 @@ export function loadTranscript(path, { readFileSync }) {
     if (!summary && (record.isMeta === true || record.isVisibleInTranscriptOnly === true)) return;
     if (!Array.isArray(record.message?.content)) throw new Error(`${path}: line ${i + 1} has no message content`);
     appendMessage(history, record.type, record.message.content);
-    if (record.type === 'assistant' && record.sentTurnContext === true) {
-      omittedThinking.push(...record.message.content.filter(isThinking));
+    if (record.type === 'assistant') {
+      const thinking = record.message.content.filter(isThinking);
+      if (record.sentTurnContext === true) omittedThinking.push(...thinking);
+      if (typeof record.prefixSha256 === 'string') thinkingPrefixes.push(...thinking.map((block) => [block, record.prefixSha256]));
       const anchor = thinkingAnchor(record.message.content);
       if (anchor) thinkingAnchors.push(anchor);
     }
@@ -70,6 +79,7 @@ export function loadTranscript(path, { readFileSync }) {
     history,
     omittedThinking,
     thinkingAnchors,
+    thinkingPrefixes,
     records,
     lastUuid,
     interruptedLast,
